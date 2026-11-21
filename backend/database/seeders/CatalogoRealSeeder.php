@@ -131,6 +131,6 @@ class CatalogoRealSeeder extends Seeder
             }
         }
 
-        AlertaStockService::sincronizarTodas();
+        app(AlertaStockService::class)->sincronizarTodas();
     }
 }
