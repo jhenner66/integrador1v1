@@ -314,7 +314,7 @@
     </div>
 
     <!-- Vistas sin sesión (login) o de cliente -->
-    <main v-if="esVistaLogin || !auth.estaAutenticado || auth.esCliente">
+    <main v-if="esVistaLogin || (auth.estaAutenticado && auth.esCliente)">
       <router-view />
     </main>
   </div>
@@ -430,7 +430,7 @@ const cerrarSesion = async () => {
   menuLateralAbierto.value = false
   alertasStore.limpiar()
   await auth.logout()
-  router.push('/login')
+  router.replace('/login')
 }
 
 const irAlInicio = () => {

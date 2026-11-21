@@ -313,10 +313,15 @@
             <table class="ad-table">
               <thead><tr><th>Tipo</th><th class="num">Cantidad</th><th class="num">Total (S/)</th></tr></thead>
               <tbody>
-                <tr v-for="rc in repVentas.resumen_comprobantes || []" :key="rc.tipo">
-                  <td class="ad-strong">{{ rc.tipo }}</td>
-                  <td class="num">{{ rc.cantidad }}</td>
-                  <td class="num ad-strong">S/ {{ formatear(rc.total) }}</td>
+                <tr>
+                  <td class="ad-strong">Boletas de venta</td>
+                  <td class="num">{{ repVentas.resumen_comprobantes?.boletas?.cantidad ?? 0 }}</td>
+                  <td class="num ad-strong">S/ {{ formatear(repVentas.resumen_comprobantes?.boletas?.total) }}</td>
+                </tr>
+                <tr>
+                  <td class="ad-strong">Facturas electrónicas</td>
+                  <td class="num">{{ repVentas.resumen_comprobantes?.facturas?.cantidad ?? 0 }}</td>
+                  <td class="num ad-strong">S/ {{ formatear(repVentas.resumen_comprobantes?.facturas?.total) }}</td>
                 </tr>
               </tbody>
             </table>

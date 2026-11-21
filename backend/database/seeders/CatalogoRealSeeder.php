@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Services\AlertaStockService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -129,5 +130,7 @@ class CatalogoRealSeeder extends Seeder
                 DB::table('productos')->insert($datos);
             }
         }
+
+        AlertaStockService::sincronizarTodas();
     }
 }

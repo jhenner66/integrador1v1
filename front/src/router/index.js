@@ -147,6 +147,19 @@ router.beforeEach(async (to) => {
 router.afterEach((to) => {
   const titulo = to.meta?.title
   document.title = titulo ? `${titulo} · D' Todo Minimarket` : "D' Todo Minimarket"
+  sessionStorage.removeItem('chunk_reload_once')
+})
+
+router.onError((error, to) => {
+  const msg = String(error?.message || '')
+  if (
+    (msg.includes('Failed to fetch dynamically imported module') ||
+      msg.includes('Importing a module script failed')) &&
+    !sessionStorage.getItem('chunk_reload_once')
+  ) {
+    sessionStorage.setItem('chunk_reload_once', '1')
+    window.location.assign(to?.fullPath || '/')
+  }
 })
 
 export default router

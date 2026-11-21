@@ -192,7 +192,8 @@ textarea:focus-visible {
 .ad-input:focus, .ad-select:focus { border-color: var(--ad-brand); box-shadow: 0 0 0 3px rgba(23,102,63,.12); }
 .ad-input::placeholder { color: #9aa7a0; }
 .ad-select {
-  appearance: none; padding-right: 32px; cursor: pointer;
+  -webkit-appearance: none; -moz-appearance: none; appearance: none;
+  padding-right: 32px; cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236b7a72' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 10px center;
 }
@@ -274,9 +275,10 @@ textarea:focus-visible {
   .ad-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
-  .ad-page { padding: 18px 16px 8px; }
+  .ad-page { padding: 18px 16px 8px; overflow-x: hidden; }
   .ad-kpis { grid-template-columns: 1fr; }
   .ad-grid2 { grid-template-columns: 1fr; }
+  .ad-card { min-width: 0; max-width: 100%; }
   .ad-title { font-size: 24px; }
 }
 
