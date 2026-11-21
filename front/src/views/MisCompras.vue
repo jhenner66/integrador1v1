@@ -93,9 +93,19 @@
             </table>
           </div>
 
-          <div class="ad-panel flex items-center justify-between">
-            <span class="ad-muted" style="font-size: 12px">Incluye IGV (18%)</span>
-            <span class="ad-strong ad-num" style="font-size: 20px">Total: S/ {{ formatearMoneda(compraSeleccionada.total) }}</span>
+          <div class="ad-panel" style="display: grid; gap: 6px">
+            <div class="flex items-center justify-between text-xs ad-muted">
+              <span>Op. Gravada</span>
+              <span class="ad-num">S/ {{ formatearMoneda(Number(compraSeleccionada.total || 0) / 1.18) }}</span>
+            </div>
+            <div class="flex items-center justify-between text-xs ad-muted">
+              <span>I.G.V. (18%)</span>
+              <span class="ad-num">S/ {{ formatearMoneda(Number(compraSeleccionada.total || 0) - (Number(compraSeleccionada.total || 0) / 1.18)) }}</span>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-gray-200">
+              <span class="ad-strong" style="font-size: 13px">Total pagado</span>
+              <span class="ad-strong ad-num" style="font-size: 20px; color: var(--ad-brand)">S/ {{ formatearMoneda(compraSeleccionada.total) }}</span>
+            </div>
           </div>
         </div>
 
@@ -121,7 +131,7 @@ import { ref, onMounted } from 'vue'
 import api from '../services/api'
 import { mensajeError } from '../services/errores'
 import { useToastStore } from '../stores/toast'
-import { escapeHtml, formatearMoneda, formatearFecha, descargarBlob } from '../utils/format'
+import { formatearMoneda, formatearFecha, descargarBlob, imprimirBoletaHtml } from '../utils/format'
 import Icon from '../components/Icon.vue'
 
 const toast = useToastStore()
@@ -170,30 +180,9 @@ async function descargarPdfCompra(c) {
 }
 
 function imprimirComprobante(v) {
-  const win = window.open('', '_blank', 'width=460,height=660')
-  if (!win) {
+  if (!imprimirBoletaHtml(v)) {
     toast.warning('Permite las ventanas emergentes para imprimir.')
-    return
   }
-  const nro = escapeHtml(v.comprobante || `BOL-${String(v.id_venta).padStart(6, '0')}`)
-  const filas = (v.detalles || []).map(d => `
-    <tr><td colspan="2"><b>${escapeHtml(d.producto?.nombre || 'Producto')}</b></td></tr>
-    <tr><td>${escapeHtml(d.cantidad)} × S/ ${escapeHtml(formatearMoneda(d.precio_unitario))}</td><td style="text-align:right">S/ ${escapeHtml(formatearMoneda(d.subtotal ?? (d.cantidad * d.precio_unitario)))}</td></tr>
-  `).join('')
-
-  win.document.open()
-  win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${nro}</title>
-  <style>body{font-family:'Courier New',monospace;width:320px;margin:0 auto;padding:12px;font-size:12px}.c{text-align:center}.l{border-bottom:1px dashed #000;margin:8px 0}table{width:100%;border-collapse:collapse}td{padding:3px 0;font-size:11px}</style>
-  </head><body>
-  <div class="c"><b>D' TODO MINIMARKET</b><br>RUC 20123456789<br>Av. Sucre 890 - Pueblo Libre</div><div class="l"></div>
-  <div><b>Comprobante:</b> ${nro}</div>
-  <div><b>Fecha:</b> ${escapeHtml(formatearFecha(v.fecha || v.created_at))}</div>
-  <div><b>Cliente:</b> ${escapeHtml(v.usuario?.nombre || 'Cliente')}</div><div class="l"></div>
-  <table><tbody>${filas}</tbody></table><div class="l"></div>
-  <div style="text-align:right;font-size:13px"><b>TOTAL: S/ ${escapeHtml(formatearMoneda(v.total))}</b></div>
-  <div class="c" style="margin-top:12px">¡Gracias por su compra!</div>
-  <script>window.onload=function(){window.print()}<\/script></body></html>`)
-  win.document.close()
 }
 
 onMounted(() => cargarCompras(1))

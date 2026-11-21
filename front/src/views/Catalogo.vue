@@ -154,7 +154,7 @@
             </div>
 
             <div class="bg-[#F9FBF9] h-40 rounded-2xl mb-4 p-4 flex items-center justify-center relative overflow-hidden group-hover:bg-[#F1F6F0] transition">
-              <img :src="prod.imagen" :alt="prod.nombre" class="h-full object-contain mix-blend-multiply" :class="{ 'opacity-40': prod.stock <= 0 }">
+              <img :src="prod.imagen" :alt="prod.nombre" class="h-full w-full object-cover rounded-xl" :class="{ 'opacity-40': prod.stock <= 0 }" @error="manejarErrorImagen">
             </div>
 
             <div class="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">{{ prod.categoria }}</div>
@@ -752,6 +752,7 @@ import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
 import { mensajeError } from '../services/errores'
 import { descargarBlob, generarQrSvg } from '../utils/format'
+import { obtenerImagenProducto, manejarErrorImagen } from '../utils/imagenes'
 import api from '../services/api'
 import Icon from '../components/Icon.vue'
 
@@ -767,17 +768,6 @@ const formatoPrecio = (valor) => {
   return Number.isNaN(numero) ? '0.00' : numero.toFixed(2)
 }
 
-const imagenesReferencia = [
-  'https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&q=80&w=300',
-  'https://images.unsplash.com/photo-1587486913049-53fc88980cfc?auto=format&fit=crop&q=80&w=300',
-  'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&q=80&w=300',
-  'https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?auto=format&fit=crop&q=80&w=300',
-  'https://images.unsplash.com/photo-1586201375761-83865001e8ac?auto=format&fit=crop&q=80&w=300',
-  'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&q=80&w=300',
-  'https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&q=80&w=300',
-  'https://images.unsplash.com/photo-1548839140-29a749e1bc4c?auto=format&fit=crop&q=80&w=300',
-]
-
 const productos = ref([])
 const cargandoProductos = ref(true)
 const errorCargaProductos = ref('')
@@ -791,14 +781,14 @@ const cargarProductos = async () => {
     const { data } = await api.get('/productos', { params: { per_page: 200 } })
     const listaCruda = Array.isArray(data) ? data : (data.data || [])
 
-    productos.value = listaCruda.map((p, index) => ({
+    productos.value = listaCruda.map((p) => ({
       id: p.id_producto,
       nombre: p.nombre || 'Producto',
       presentacion: p.descripcion || `Stock disponible: ${Number(p.stock ?? 0)} un.`,
       categoria: typeof p.categoria === 'object' ? (p.categoria?.nombre || 'Abarrotes') : (p.categoria || 'Abarrotes'),
       precio: Number(p.precio ?? 0),
       stock: Number(p.stock ?? 0),
-      imagen: p.imagen || imagenesReferencia[index % imagenesReferencia.length],
+      imagen: obtenerImagenProducto(p),
     }))
 
     const cats = [...new Set(productos.value.map(p => p.categoria))]

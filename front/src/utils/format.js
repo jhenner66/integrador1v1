@@ -121,3 +121,76 @@ export function generarQrSvg(texto, size = 148) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${dim} ${dim}"><rect width="${dim}" height="${dim}" fill="#ffffff" rx="8"/><g fill="#1c2a23">${rects}</g></svg>`
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
+
+/**
+ * Imprime una boleta o factura electrónica formateada con desglose de Op. Gravada e IGV (18%).
+ */
+export function imprimirBoletaHtml(v, opciones = {}) {
+  if (!v) return false
+  const win = window.open('', '_blank', 'width=480,height=700')
+  if (!win) return false
+
+  const nro = escapeHtml(v.comprobante || `BOL-${String(v.id_venta || '').padStart(6, '0')}`)
+  const esFactura = String(v.comprobante || '').startsWith('FAC-')
+  const tipoDoc = esFactura ? 'FACTURA ELECTRÓNICA' : 'BOLETA DE VENTA ELECTRÓNICA'
+  const total = Number(v.total || 0)
+  const opGravada = total / 1.18
+  const igv = total - opGravada
+  const cliente = escapeHtml(opciones.cliente || v.usuario?.nombre || 'Cliente varios')
+  const docCliente = escapeHtml(opciones.documento || v.usuario?.dni || '')
+  const metodo = escapeHtml(opciones.metodoPago || v.metodo_pago || 'Efectivo / Caja')
+
+  const filas = (v.detalles || []).map(d => `
+    <tr>
+      <td colspan="3" class="prod">${escapeHtml(d.producto?.nombre || 'Producto')}</td>
+    </tr>
+    <tr>
+      <td>${escapeHtml(d.cantidad)} un.</td>
+      <td class="r">S/ ${escapeHtml(formatearMoneda(d.precio_unitario))}</td>
+      <td class="r b">S/ ${escapeHtml(formatearMoneda(d.subtotal ?? (d.cantidad * d.precio_unitario)))}</td>
+    </tr>
+  `).join('')
+
+  win.document.open()
+  win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${nro}</title>
+  <style>
+    body{font-family:'Courier New',monospace;width:330px;margin:0 auto;padding:14px;font-size:12px;color:#111}
+    .c{text-align:center}.r{text-align:right}.b{font-weight:bold}
+    .badge{display:inline-block;border:1px solid #17663f;color:#17663f;padding:2px 8px;border-radius:4px;font-weight:bold;font-size:11px;margin-top:6px}
+    .l{border-bottom:1px dashed #444;margin:8px 0}
+    table{width:100%;border-collapse:collapse}
+    th{font-size:10px;text-transform:uppercase;border-bottom:1px solid #444;padding:3px 0;text-align:left}
+    td{padding:2px 0;font-size:11px}
+    .prod{padding-top:5px;font-weight:bold}
+    .tot{font-size:14px;font-weight:bold;border-top:1px solid #111;padding-top:4px;margin-top:4px}
+  </style></head><body>
+  <div class="c">
+    <div style="font-size:15px;font-weight:bold">D' TODO MINIMARKET S.A.C.</div>
+    <div>RUC: 20123456789</div>
+    <div>Av. Sucre 890 - Pueblo Libre, Lima</div>
+    <div>Tel: (01) 555-1234</div>
+    <div class="badge">${tipoDoc}</div>
+    <div class="b" style="margin-top:4px;font-size:13px">${nro}</div>
+  </div>
+  <div class="l"></div>
+  <div><b>Fecha:</b> ${escapeHtml(formatearFecha(v.fecha || v.created_at))}</div>
+  <div><b>Cliente:</b> ${cliente}${docCliente ? ` (${docCliente})` : ''}</div>
+  <div><b>Pago:</b> ${metodo}</div>
+  <div class="l"></div>
+  <table>
+    <thead><tr><th>Cant.</th><th class="r">P. Unit</th><th class="r">Importe</th></tr></thead>
+    <tbody>${filas}</tbody>
+  </table>
+  <div class="l"></div>
+  <table>
+    <tr><td>OP. GRAVADA</td><td class="r">S/ ${escapeHtml(formatearMoneda(opGravada))}</td></tr>
+    <tr><td>I.G.V. (18%)</td><td class="r">S/ ${escapeHtml(formatearMoneda(igv))}</td></tr>
+    <tr class="tot"><td>TOTAL A PAGAR</td><td class="r">S/ ${escapeHtml(formatearMoneda(total))}</td></tr>
+  </table>
+  <div class="l"></div>
+  <div class="c" style="font-size:11px;margin-top:8px">Representación impresa de comprobante electrónico.<br><b>¡Gracias por su preferencia!</b></div>
+  <script>window.onload=function(){window.print()}<\/script>
+  </body></html>`)
+  win.document.close()
+  return true
+}

@@ -13,7 +13,7 @@
           <Icon name="printer" /> Imprimir / PDF
         </button>
         <button
-          v-if="tabActiva === 'ventas' || tabActiva === 'inventario'"
+          v-if="tabActiva === 'resumen' || tabActiva === 'ventas' || tabActiva === 'inventario'"
           type="button"
           class="ad-btn ad-btn-outline"
           :disabled="exportandoPdf"
@@ -201,6 +201,149 @@
             </table>
           </div>
           <div v-else class="ad-empty">Sin ventas en el periodo.</div>
+        </div>
+      </div>
+
+      <!-- Listado compra por compra (ver boleta, imprimir, PDF) -->
+      <div class="ad-card" style="overflow: hidden; margin-top: 20px">
+        <div style="padding: 18px 22px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+          <div>
+            <h2 class="ad-card-title">Detalle compra por compra (Boletas y Facturas)</h2>
+            <p class="ad-muted" style="font-size: 12px; margin-top: 2px">Consulta, imprime o descarga el PDF de cada comprobante emitido en el periodo.</p>
+          </div>
+          <span class="ad-badge neutral">{{ ventasLista.length }} comprobantes</span>
+        </div>
+        <div v-if="ventasLista.length" class="ad-table-wrap">
+          <table class="ad-table">
+            <thead>
+              <tr>
+                <th>Comprobante</th>
+                <th>Fecha</th>
+                <th>Cliente / Usuario</th>
+                <th class="num">Ítems</th>
+                <th class="num">Total (S/)</th>
+                <th class="no-print" style="text-align: right">Boleta / PDF</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="v in ventasLista" :key="v.id_venta">
+                <td class="ad-strong">{{ v.comprobante || `BOL-${String(v.id_venta).padStart(6, '0')}` }}</td>
+                <td class="ad-muted">{{ formatearFechaHora(v.fecha || v.created_at) }}</td>
+                <td>{{ v.usuario?.nombre || 'Cliente varios' }}</td>
+                <td class="num">{{ v.detalles_count ?? (v.detalles ? v.detalles.length : '—') }}</td>
+                <td class="num ad-strong">S/ {{ formatear(v.total) }}</td>
+                <td class="no-print" style="text-align: right">
+                  <div class="inline-flex items-center gap-2">
+                    <button type="button" class="ad-btn ad-btn-outline ad-btn-sm" @click="verBoleta(v)">
+                      <Icon name="eye" style="width:14px;height:14px" /> Boleta
+                    </button>
+                    <button type="button" class="ad-btn ad-btn-outline ad-btn-sm" @click="imprimirBoletaVenta(v)">
+                      <Icon name="printer" style="width:14px;height:14px" />
+                    </button>
+                    <button type="button" class="ad-btn ad-btn-outline ad-btn-sm" @click="descargarBoletaPdf(v)">
+                      <Icon name="file" style="width:14px;height:14px" /> PDF
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-else class="ad-empty">No hay comprobantes individuales en el rango seleccionado.</div>
+      </div>
+    </template>
+
+    <!-- ============================================================
+         TAB 0: RESUMEN GENERAL (SOLO ADMIN)
+         ============================================================ -->
+    <template v-else-if="tabActiva === 'resumen'">
+      <div class="ad-card ad-card-pad no-print" style="margin-bottom: 20px">
+        <div class="flex items-end justify-between gap-4 flex-wrap">
+          <div class="ad-chips">
+            <button type="button" class="ad-chip" @click="setRangoDias(0)">Hoy</button>
+            <button type="button" class="ad-chip" @click="setRangoDias(6)">Últimos 7 días</button>
+            <button type="button" class="ad-chip" @click="setRangoMes">Este mes</button>
+            <button type="button" class="ad-chip" @click="setRangoDias(29)">Últimos 30 días</button>
+          </div>
+          <div class="flex items-end gap-3 flex-wrap">
+            <div>
+              <label class="ad-label">Desde</label>
+              <input v-model="ventasFiltro.inicio" type="date" class="ad-input" style="width: 150px" />
+            </div>
+            <div>
+              <label class="ad-label">Hasta</label>
+              <input v-model="ventasFiltro.fin" type="date" class="ad-input" style="width: 150px" />
+            </div>
+            <button type="button" class="ad-btn ad-btn-primary" @click="cargarResumenGeneral">
+              <Icon name="filter" /> Actualizar resumen
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ad-kpis">
+        <div class="ad-card ad-kpi">
+          <div class="ad-kpi-top"><span>Ingresos por ventas</span><Icon name="wallet" style="width:16px;height:16px" /></div>
+          <div class="ad-kpi-value">S/ {{ formatear(resumenEjecutivo?.ventas?.total) }}</div>
+          <span class="ad-badge ok">{{ resumenEjecutivo?.ventas?.cantidad ?? 0 }} comprobantes</span>
+        </div>
+        <div class="ad-card ad-kpi">
+          <div class="ad-kpi-top"><span>Compras recibidas</span><Icon name="truck" style="width:16px;height:16px" /></div>
+          <div class="ad-kpi-value">S/ {{ formatear(resumenEjecutivo?.compras_recibidas?.total) }}</div>
+          <span class="ad-badge info">{{ resumenEjecutivo?.compras_recibidas?.cantidad ?? 0 }} órdenes ingresadas</span>
+        </div>
+        <div class="ad-card ad-kpi">
+          <div class="ad-kpi-top"><span>Balance operativo</span><Icon name="barChart" style="width:16px;height:16px" /></div>
+          <div class="ad-kpi-value" :style="{ color: Number(resumenEjecutivo?.balance_operativo || 0) >= 0 ? 'var(--ad-brand)' : 'var(--ad-danger)' }">
+            S/ {{ formatear(resumenEjecutivo?.balance_operativo) }}
+          </div>
+          <span class="ad-badge neutral">Ventas − Compras recibidas</span>
+        </div>
+        <div class="ad-card ad-kpi">
+          <div class="ad-kpi-top"><span>Valorización de almacén</span><Icon name="box" style="width:16px;height:16px" /></div>
+          <div class="ad-kpi-value">S/ {{ formatear(repInv.kpis?.valor_total) }}</div>
+          <span class="ad-badge neutral">{{ repInv.kpis?.total_unidades ?? 0 }} un. en stock</span>
+        </div>
+      </div>
+
+      <div class="ad-grid-2" style="margin-top: 20px">
+        <div class="ad-card" style="overflow: hidden">
+          <div style="padding: 18px 22px 14px"><h2 class="ad-card-title">Comprobantes emitidos</h2></div>
+          <div class="ad-table-wrap">
+            <table class="ad-table">
+              <thead><tr><th>Tipo</th><th class="num">Cantidad</th><th class="num">Total (S/)</th></tr></thead>
+              <tbody>
+                <tr v-for="rc in repVentas.resumen_comprobantes || []" :key="rc.tipo">
+                  <td class="ad-strong">{{ rc.tipo }}</td>
+                  <td class="num">{{ rc.cantidad }}</td>
+                  <td class="num ad-strong">S/ {{ formatear(rc.total) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="ad-card" style="overflow: hidden">
+          <div style="padding: 18px 22px 14px"><h2 class="ad-card-title">Movimientos de inventario del periodo</h2></div>
+          <div class="ad-table-wrap">
+            <table class="ad-table">
+              <thead><tr><th>Concepto</th><th class="num">Cantidad</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td class="ad-strong">Entradas registradas</td>
+                  <td class="num"><span class="ad-badge ok">+{{ resumenEjecutivo?.movimientos?.entradas ?? 0 }} un.</span></td>
+                </tr>
+                <tr>
+                  <td class="ad-strong">Salidas registradas</td>
+                  <td class="num"><span class="ad-badge warn">−{{ resumenEjecutivo?.movimientos?.salidas ?? 0 }} un.</span></td>
+                </tr>
+                <tr>
+                  <td class="ad-strong">Stock crítico / Agotados</td>
+                  <td class="num"><span class="ad-badge danger">{{ repInv.kpis?.stock_critico ?? 0 }} prod.</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </template>
@@ -486,6 +629,72 @@
       </div>
     </template>
 
+    <!-- ============ MODAL: BOLETA / FACTURA COMPRA POR COMPRA ============ -->
+    <div v-if="boletaModal" class="ad-overlay" @click.self="boletaModal = null">
+      <div class="ad-modal">
+        <div class="ad-modal-head">
+          <div class="ad-modal-eyebrow">{{ String(boletaModal.comprobante || '').startsWith('FAC-') ? 'Factura electrónica' : 'Boleta electrónica' }}</div>
+          <h2 class="ad-modal-title">{{ boletaModal.comprobante || `BOL-${String(boletaModal.id_venta).padStart(6, '0')}` }}</h2>
+          <p class="ad-modal-sub">
+            Emitido el {{ formatearFechaHora(boletaModal.fecha || boletaModal.created_at) }} ·
+            {{ boletaModal.usuario?.nombre || 'Cliente varios' }}
+          </p>
+          <button type="button" class="ad-modal-x" @click="boletaModal = null"><Icon name="x" /></button>
+        </div>
+
+        <div class="ad-modal-body">
+          <div class="ad-table-wrap" style="border: 1px solid var(--ad-border); border-radius: 10px">
+            <table class="ad-table">
+              <thead>
+                <tr>
+                  <th>Producto</th>
+                  <th class="num">Cant.</th>
+                  <th class="num">P. Unit</th>
+                  <th class="num">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="d in boletaModal.detalles || []" :key="d.id_detalle">
+                  <td class="ad-strong">{{ d.producto?.nombre || 'Producto' }}</td>
+                  <td class="num">{{ d.cantidad }}</td>
+                  <td class="num">S/ {{ formatear(d.precio_unitario) }}</td>
+                  <td class="num ad-strong">S/ {{ formatear(d.subtotal ?? (d.cantidad * d.precio_unitario)) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="ad-panel" style="display: grid; gap: 6px">
+            <div class="flex items-center justify-between text-xs ad-muted">
+              <span>Op. Gravada</span>
+              <span class="ad-num">S/ {{ formatear(Number(boletaModal.total || 0) / 1.18) }}</span>
+            </div>
+            <div class="flex items-center justify-between text-xs ad-muted">
+              <span>I.G.V. (18%)</span>
+              <span class="ad-num">S/ {{ formatear(Number(boletaModal.total || 0) - (Number(boletaModal.total || 0) / 1.18)) }}</span>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-gray-200">
+              <span class="ad-strong">Total cobrado</span>
+              <span class="ad-strong ad-num" style="font-size: 18px; color: var(--ad-brand)">S/ {{ formatear(boletaModal.total) }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="ad-modal-foot">
+          <span>D' Todo Minimarket</span>
+          <div class="btns">
+            <button type="button" class="ad-btn ad-btn-outline" @click="descargarBoletaPdf(boletaModal)">
+              <Icon name="file" /> Descargar PDF
+            </button>
+            <button type="button" class="ad-btn ad-btn-outline" @click="imprimirBoletaVenta(boletaModal)">
+              <Icon name="printer" /> Imprimir boleta
+            </button>
+            <button type="button" class="ad-btn ad-btn-primary" @click="boletaModal = null">Cerrar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
   </div>
 </template>
 
@@ -496,7 +705,7 @@ import api from '../services/api'
 import { mensajeError } from '../services/errores'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
-import { formatearMoneda, formatearFecha, formatearFechaCorta, descargarBlob } from '../utils/format'
+import { formatearMoneda, formatearFecha, formatearFechaCorta, descargarBlob, imprimirBoletaHtml } from '../utils/format'
 import Icon from '../components/Icon.vue'
 
 const apexchart = VueApexCharts
@@ -508,6 +717,9 @@ const exportandoPdf = ref(false)
 
 const tabsDisponibles = computed(() => {
   const tabs = []
+  if (auth.esAdministrador) {
+    tabs.push({ id: 'resumen', label: 'Resumen general', icon: 'barChart' })
+  }
   if (auth.esAdministrador || auth.esVendedor) {
     tabs.push({ id: 'ventas', label: 'Ventas', icon: 'receipt' })
   }
@@ -519,7 +731,7 @@ const tabsDisponibles = computed(() => {
   return tabs
 })
 
-const tabActiva = ref(auth.esAlmacen ? 'inventario' : 'ventas')
+const tabActiva = ref(auth.esAlmacen ? 'inventario' : (auth.esAdministrador ? 'resumen' : 'ventas'))
 
 function formatear(v) {
   return formatearMoneda(v)
@@ -534,6 +746,8 @@ const ventasFiltro = ref({
   fin: new Date().toISOString().slice(0, 10),
 })
 const repVentas = ref({})
+const ventasLista = ref([])
+const boletaModal = ref(null)
 const resumenEjecutivo = ref(null)
 
 function setRangoDias(dias) {
@@ -554,15 +768,60 @@ function setRangoMes() {
 async function cargarReporteVentas() {
   try {
     const params = { fecha_inicio: ventasFiltro.value.inicio, fecha_fin: ventasFiltro.value.fin }
-    const reqs = [api.get('/ventas/reporte', { params })]
+    const reqs = [
+      api.get('/ventas/reporte', { params }),
+      api.get('/ventas', { params: { ...params, per_page: 100 } }),
+    ]
     if (auth.esAdministrador) {
       reqs.push(api.get('/reportes/resumen', { params }))
     }
-    const [resV, resEj] = await Promise.all(reqs)
+    const [resV, resLista, resEj] = await Promise.all(reqs)
     repVentas.value = resV.data
+    ventasLista.value = resLista.data?.data || resLista.data || []
     if (resEj) resumenEjecutivo.value = resEj.data
   } catch (e) {
     toast.error(mensajeError(e, 'No se pudo cargar el reporte de ventas.'))
+  }
+}
+
+async function cargarResumenGeneral() {
+  await Promise.all([cargarReporteVentas(), cargarReporteInventario()])
+}
+
+async function obtenerDetalleVenta(v) {
+  if (v?.detalles?.length) return v
+  const { data } = await api.get(`/ventas/${v.id_venta}`)
+  return data
+}
+
+async function verBoleta(v) {
+  try {
+    boletaModal.value = await obtenerDetalleVenta(v)
+  } catch (e) {
+    toast.error(mensajeError(e, 'No se pudo abrir la boleta.'))
+  }
+}
+
+async function imprimirBoletaVenta(v) {
+  try {
+    const detalle = await obtenerDetalleVenta(v)
+    if (!imprimirBoletaHtml(detalle)) {
+      toast.warning('Permite las ventanas emergentes para imprimir.')
+    }
+  } catch (e) {
+    toast.error(mensajeError(e, 'No se pudo imprimir la boleta.'))
+  }
+}
+
+async function descargarBoletaPdf(v) {
+  if (!v?.id_venta) return
+  try {
+    const response = await api.get(`/ventas/${v.id_venta}/pdf`, { responseType: 'blob' })
+    const nombre = `${v.comprobante || `comprobante_${v.id_venta}`}.pdf`
+    descargarBlob(response, nombre, 'application/pdf')
+    toast.success('Comprobante PDF descargado.')
+  } catch (e) {
+    toast.error(mensajeError(e, 'No se pudo descargar el PDF del comprobante.'))
   }
 }
 
@@ -662,7 +921,8 @@ async function cargarCompras() {
 
 function seleccionarTab(id) {
   tabActiva.value = id
-  if (id === 'ventas') cargarReporteVentas()
+  if (id === 'resumen') cargarResumenGeneral()
+  else if (id === 'ventas') cargarReporteVentas()
   else if (id === 'inventario') cargarReporteInventario()
   else if (id === 'kardex') cargarKardex()
   else if (id === 'compras') cargarCompras()
@@ -673,7 +933,7 @@ async function exportarActual() {
   try {
     let response
     let fallback = 'reporte.csv'
-    if (tabActiva.value === 'ventas') {
+    if (tabActiva.value === 'ventas' || tabActiva.value === 'resumen') {
       response = await api.get('/ventas/exportar/excel', {
         params: { fecha_inicio: ventasFiltro.value.inicio, fecha_fin: ventasFiltro.value.fin },
         responseType: 'blob',
@@ -721,12 +981,12 @@ async function exportarActual() {
 }
 
 async function exportarPdfActual() {
-  if (tabActiva.value !== 'ventas' && tabActiva.value !== 'inventario') return
+  if (tabActiva.value !== 'resumen' && tabActiva.value !== 'ventas' && tabActiva.value !== 'inventario') return
   exportandoPdf.value = true
   try {
     let response
     let fallback = 'reporte.pdf'
-    if (tabActiva.value === 'ventas') {
+    if (tabActiva.value === 'ventas' || tabActiva.value === 'resumen') {
       response = await api.get('/ventas/exportar/pdf', {
         params: { fecha_inicio: ventasFiltro.value.inicio, fecha_fin: ventasFiltro.value.fin },
         responseType: 'blob',

@@ -323,7 +323,7 @@ class VentaController extends Controller
         $fechaInicio = $request->input('fecha_inicio', now()->subDays(30)->toDateString());
         $fechaFin = $request->input('fecha_fin', now()->toDateString());
 
-        $ventas = Venta::with(['usuario:id_usuario,nombre', 'detalles.producto:id_producto,codigo,nombre'])
+        $ventas = Venta::with(['usuario:id_usuario,nombre,dni', 'detalles.producto:id_producto,codigo,nombre'])
             ->whereDate('fecha', '>=', $fechaInicio)
             ->whereDate('fecha', '<=', $fechaFin)
             ->orderBy('fecha')
@@ -331,20 +331,54 @@ class VentaController extends Controller
             ->get();
 
         $rows = [];
+        $totalRecaudado = 0.0;
+        $totalUnidades = 0;
+
         foreach ($ventas as $venta) {
+            $totalVenta = (float) $venta->total;
+            $opGravada = round($totalVenta / 1.18, 2);
+            $igv = round($totalVenta - $opGravada, 2);
+            $tipo = str_starts_with((string) $venta->comprobante, 'FAC-') ? 'Factura' : 'Boleta';
+            $totalRecaudado += $totalVenta;
+
             foreach ($venta->detalles as $detalle) {
+                $totalUnidades += (int) $detalle->cantidad;
                 $rows[] = [
                     $venta->comprobante,
+                    $tipo,
                     optional($venta->fecha)->format('Y-m-d H:i:s'),
                     $venta->usuario->nombre ?? '',
+                    $venta->usuario->dni ?? '',
                     $detalle->producto->codigo ?? '',
                     $detalle->producto->nombre ?? '',
                     $detalle->cantidad,
                     number_format((float) $detalle->precio_unitario, 2, '.', ''),
                     number_format((float) $detalle->subtotal, 2, '.', ''),
-                    number_format((float) $venta->total, 2, '.', ''),
+                    number_format($opGravada, 2, '.', ''),
+                    number_format($igv, 2, '.', ''),
+                    number_format($totalVenta, 2, '.', ''),
                 ];
             }
+        }
+
+        if ($ventas->isNotEmpty()) {
+            $opGravadaTotal = round($totalRecaudado / 1.18, 2);
+            $igvTotal = round($totalRecaudado - $opGravadaTotal, 2);
+            $rows[] = [
+                'TOTAL PERIODO',
+                $ventas->count().' comprobantes',
+                "{$fechaInicio} a {$fechaFin}",
+                '',
+                '',
+                '',
+                'RESUMEN GENERAL',
+                $totalUnidades,
+                '',
+                number_format($totalRecaudado, 2, '.', ''),
+                number_format($opGravadaTotal, 2, '.', ''),
+                number_format($igvTotal, 2, '.', ''),
+                number_format($totalRecaudado, 2, '.', ''),
+            ];
         }
 
         AuditLogger::log(
@@ -355,7 +389,7 @@ class VentaController extends Controller
 
         return CsvSafe::streamCsv(
             'reporte_ventas_'.now()->format('Ymd_His').'.csv',
-            ['Comprobante', 'Fecha', 'Usuario', 'Código', 'Producto', 'Cantidad', 'Precio Unit.', 'Subtotal', 'Total Venta'],
+            ['Comprobante', 'Tipo', 'Fecha', 'Cliente / Usuario', 'DNI', 'Código', 'Producto', 'Cantidad', 'Precio Unit. (S/)', 'Subtotal (S/)', 'Op. Gravada Venta (S/)', 'IGV 18% Venta (S/)', 'Total Venta (S/)'],
             $rows
         );
     }
@@ -448,6 +482,8 @@ class VentaController extends Controller
         }
 
         $totalGeneral = (float) $ventas->sum('total');
+        $opGravada = round($totalGeneral / 1.18, 2);
+        $igvTotal = round($totalGeneral - $opGravada, 2);
 
         AuditLogger::log(
             $request->user()->id_usuario,
@@ -459,8 +495,8 @@ class VentaController extends Controller
             'reporte_ventas_'.now()->format('Ymd_His').'.pdf',
             'REPORTE EJECUTIVO DE VENTAS',
             [
-                "Periodo: {$fechaInicio} al {$fechaFin}",
-                'Generado por: '.($request->user()->nombre ?? 'Sistema'),
+                "Periodo consultado: {$fechaInicio} al {$fechaFin}",
+                'Generado por: '.($request->user()->nombre ?? 'Sistema').'  |  Comprobantes: '.$ventas->count(),
             ],
             [
                 ['label' => 'Comprobante', 'width' => 75, 'align' => 'left'],
@@ -474,6 +510,8 @@ class VentaController extends Controller
             $filas,
             [
                 'Comprobantes emitidos: '.$ventas->count(),
+                'OP. GRAVADA TOTAL: S/ '.number_format($opGravada, 2, '.', ','),
+                'I.G.V. (18%) TOTAL: S/ '.number_format($igvTotal, 2, '.', ','),
                 'TOTAL RECAUDADO: S/ '.number_format($totalGeneral, 2, '.', ','),
             ]
         );

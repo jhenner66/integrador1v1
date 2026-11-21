@@ -74,23 +74,35 @@ class SimplePdfGenerator
             $y -= 16;
 
             if ($primera && $lineasCabecera !== []) {
-                $currentStream .= "0.38 0.44 0.41 rg\n";
-                foreach ($lineasCabecera as $linea) {
-                    $currentStream .= self::textCmd('/F1', 9, self::MARGIN_X, $y, (string) $linea);
-                    $y -= 13;
-                }
-            }
+                $boxHeight = (count($lineasCabecera) * 14) + 12;
+                $currentStream .= "0.96 0.98 0.97 rg\n";
+                $currentStream .= sprintf("%.2f %.2f %.2f %.2f re f\n", self::MARGIN_X, $y - $boxHeight + 10, self::CONTENT_WIDTH, $boxHeight);
+                $currentStream .= "0.84 0.89 0.86 RG\n0.6 w\n";
+                $currentStream .= sprintf("%.2f %.2f %.2f %.2f re S\n", self::MARGIN_X, $y - $boxHeight + 10, self::CONTENT_WIDTH, $boxHeight);
+                $currentStream .= "0.09 0.40 0.25 rg\n";
+                $currentStream .= sprintf("%.2f %.2f 3 %.2f re f\n", self::MARGIN_X, $y - $boxHeight + 10, $boxHeight);
 
-            $y -= 4;
-            $currentStream .= "0.85 0.89 0.86 RG\n0.7 w\n";
-            $currentStream .= sprintf("%.2f %.2f m %.2f %.2f l S\n", self::MARGIN_X, $y, self::PAGE_WIDTH - self::MARGIN_X, $y);
-            $y -= 16;
+                $currentStream .= "0.24 0.30 0.27 rg\n";
+                $y -= 3;
+                foreach ($lineasCabecera as $linea) {
+                    $currentStream .= self::textCmd('/F1', 8.8, self::MARGIN_X + 10, $y, (string) $linea);
+                    $y -= 14;
+                }
+                $y -= 6;
+            } else {
+                $y -= 4;
+                $currentStream .= "0.85 0.89 0.86 RG\n0.7 w\n";
+                $currentStream .= sprintf("%.2f %.2f m %.2f %.2f l S\n", self::MARGIN_X, $y, self::PAGE_WIDTH - self::MARGIN_X, $y);
+                $y -= 14;
+            }
 
             // Cabecera de tabla
             if ($columnas !== []) {
-                $currentStream .= "0.94 0.96 0.95 rg\n";
-                $currentStream .= sprintf("%.2f %.2f %.2f 20 re f\n", self::MARGIN_X, $y - 5, self::CONTENT_WIDTH);
-                $currentStream .= "0.22 0.28 0.25 rg\n";
+                $currentStream .= "0.90 0.94 0.92 rg\n";
+                $currentStream .= sprintf("%.2f %.2f %.2f 21 re f\n", self::MARGIN_X, $y - 6, self::CONTENT_WIDTH);
+                $currentStream .= "0.75 0.82 0.78 RG\n0.6 w\n";
+                $currentStream .= sprintf("%.2f %.2f m %.2f %.2f l S\n", self::MARGIN_X, $y - 6, self::PAGE_WIDTH - self::MARGIN_X, $y - 6);
+                $currentStream .= "0.14 0.24 0.19 rg\n";
 
                 $x = self::MARGIN_X;
                 foreach ($columnas as $col) {
@@ -168,6 +180,10 @@ class SimplePdfGenerator
 
             $currentStream .= "0.95 0.97 0.96 rg\n";
             $currentStream .= sprintf("%.2f %.2f %.2f %.2f re f\n", $boxX, $y - $boxH + 12, $boxW, $boxH);
+            $currentStream .= "0.80 0.86 0.83 RG\n0.7 w\n";
+            $currentStream .= sprintf("%.2f %.2f %.2f %.2f re S\n", $boxX, $y - $boxH + 12, $boxW, $boxH);
+            $currentStream .= "0.09 0.40 0.25 rg\n";
+            $currentStream .= sprintf("%.2f %.2f 3 %.2f re f\n", $boxX, $y - $boxH + 12, $boxH);
 
             $totalCount = count($lineasTotales);
             foreach ($lineasTotales as $i => $linea) {

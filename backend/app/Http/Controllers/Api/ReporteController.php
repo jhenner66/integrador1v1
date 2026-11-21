@@ -102,7 +102,10 @@ class ReporteController extends Controller
         $limiteVencimiento = now()->addDays(30)->toDateString();
         $productos = $this->construirQueryInventario($request, $hoy, $limiteVencimiento)->get();
 
-        $rows = $productos->map(function (Producto $p) use ($hoy) {
+        $totalUnidades = 0;
+        $valorTotal = 0.0;
+
+        $rows = $productos->map(function (Producto $p) use ($hoy, &$totalUnidades, &$valorTotal) {
             $estado = 'Normal';
             if ((int) $p->stock <= 0) {
                 $estado = 'Agotado';
@@ -114,19 +117,39 @@ class ReporteController extends Controller
                 $estado .= ' / Vencido';
             }
 
+            $stock = (int) $p->stock;
+            $valor = (float) $p->precio * $stock;
+            $totalUnidades += $stock;
+            $valorTotal += $valor;
+
             return [
                 $p->codigo,
                 $p->codigo_barras ?? '',
                 $p->nombre,
                 $p->categoria->nombre ?? 'Sin categoría',
                 number_format((float) $p->precio, 2, '.', ''),
-                $p->stock,
+                $stock,
                 $p->stock_minimo,
-                number_format((float) $p->precio * (int) $p->stock, 2, '.', ''),
+                number_format($valor, 2, '.', ''),
                 $venc,
                 $estado,
             ];
-        });
+        })->all();
+
+        if ($rows !== []) {
+            $rows[] = [
+                'TOTAL',
+                '',
+                count($rows).' productos',
+                'RESUMEN VALORIZADO',
+                '',
+                $totalUnidades,
+                '',
+                number_format($valorTotal, 2, '.', ''),
+                '',
+                '',
+            ];
+        }
 
         AuditLogger::log(
             $request->user()->id_usuario,
