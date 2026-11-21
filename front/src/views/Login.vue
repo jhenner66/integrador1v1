@@ -230,6 +230,9 @@ const cambiarModo = (nuevoModo) => {
 const validarDni = (dni) => /^\d{8,11}$/.test(dni)
 
 const alCambiarDni = () => {
+  if (identidadVerificada.value) {
+    formulario.value.nombre = ''
+  }
   identidadVerificada.value = false
   if (modo.value === 'registro' && /^\d{8}$/.test(formulario.value.dni) && !formulario.value.nombre) {
     consultarDni()
