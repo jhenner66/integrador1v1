@@ -699,8 +699,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import VueApexCharts from 'vue3-apexcharts'
+import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
 import api from '../services/api'
 import { mensajeError } from '../services/errores'
 import { useAuthStore } from '../stores/auth'
@@ -708,7 +707,7 @@ import { useToastStore } from '../stores/toast'
 import { formatearMoneda, formatearFecha, formatearFechaCorta, descargarBlob, imprimirBoletaHtml } from '../utils/format'
 import Icon from '../components/Icon.vue'
 
-const apexchart = VueApexCharts
+const apexchart = defineAsyncComponent(() => import('vue3-apexcharts'))
 const auth = useAuthStore()
 const toast = useToastStore()
 
@@ -765,19 +764,19 @@ function setRangoMes() {
   cargarReporteVentas()
 }
 
-async function cargarReporteVentas() {
+async function cargarReporteVentas(incluirLista = tabActiva.value === 'ventas') {
   try {
     const params = { fecha_inicio: ventasFiltro.value.inicio, fecha_fin: ventasFiltro.value.fin }
     const reqs = [
       api.get('/ventas/reporte', { params }),
-      api.get('/ventas', { params: { ...params, per_page: 100 } }),
+      incluirLista ? api.get('/ventas', { params: { ...params, per_page: 100 } }) : Promise.resolve(null),
     ]
     if (auth.esAdministrador) {
       reqs.push(api.get('/reportes/resumen', { params }))
     }
     const [resV, resLista, resEj] = await Promise.all(reqs)
     repVentas.value = resV.data
-    ventasLista.value = resLista.data?.data || resLista.data || []
+    if (resLista) ventasLista.value = resLista.data?.data || resLista.data || []
     if (resEj) resumenEjecutivo.value = resEj.data
   } catch (e) {
     toast.error(mensajeError(e, 'No se pudo cargar el reporte de ventas.'))
@@ -785,7 +784,7 @@ async function cargarReporteVentas() {
 }
 
 async function cargarResumenGeneral() {
-  await Promise.all([cargarReporteVentas(), cargarReporteInventario()])
+  await Promise.all([cargarReporteVentas(false), cargarReporteInventario()])
 }
 
 async function obtenerDetalleVenta(v) {

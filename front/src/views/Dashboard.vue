@@ -178,13 +178,12 @@
 </template>
 
 <script setup>
-import { onMounted, ref, computed } from 'vue'
+import { onMounted, ref, computed, defineAsyncComponent } from 'vue'
 import api from '../services/api'
-import VueApexCharts from 'vue3-apexcharts'
 import Icon from '../components/Icon.vue'
 import { formatearMoneda } from '../utils/format'
 
-const apexchart = VueApexCharts
+const apexchart = defineAsyncComponent(() => import('vue3-apexcharts'))
 
 const datos = ref({
   ventas_del_mes: 0,

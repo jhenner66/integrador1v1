@@ -154,7 +154,7 @@
             </div>
 
             <div class="bg-[#F9FBF9] h-40 rounded-2xl mb-4 p-4 flex items-center justify-center relative overflow-hidden group-hover:bg-[#F1F6F0] transition">
-              <img :src="prod.imagen" :alt="prod.nombre" class="h-full w-full object-cover rounded-xl" :class="{ 'opacity-40': prod.stock <= 0 }" @error="manejarErrorImagen">
+              <img :src="prod.imagen" :alt="prod.nombre" loading="lazy" decoding="async" class="h-full w-full object-cover rounded-xl" :class="{ 'opacity-40': prod.stock <= 0 }" @error="manejarErrorImagen">
             </div>
 
             <div class="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">{{ prod.categoria }}</div>

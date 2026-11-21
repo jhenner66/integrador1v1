@@ -1,12 +1,12 @@
 // Mapeo curado de imágenes reales por producto y categoría para el minimarket.
 const IMAGENES_POR_PALABRA = [
-  { palabras: ['arroz', 'lenteja', 'menestra'], url: 'https://images.unsplash.com/photo-1586201375761-83865001e8ac?auto=format&fit=crop&w=400&q=80' },
+  { palabras: ['arroz', 'lenteja', 'menestra'], url: 'https://images.unsplash.com/photo-1536304993881-ff6e9eefa2a6?auto=format&fit=crop&w=400&q=80' },
   { palabras: ['aceite', 'oliva'], url: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=400&q=80' },
   { palabras: ['azucar', 'azúcar', 'sal '], url: 'https://images.unsplash.com/photo-1581441363689-1f3c3c414635?auto=format&fit=crop&w=400&q=80' },
   { palabras: ['fideo', 'tallarin', 'tallarín', 'pasta'], url: 'https://images.unsplash.com/photo-1551462147-ff29053bfc14?auto=format&fit=crop&w=400&q=80' },
   { palabras: ['atun', 'atún', 'conserva', 'filete'], url: 'https://images.unsplash.com/photo-1534483509719-3feaee7c30da?auto=format&fit=crop&w=400&q=80' },
   { palabras: ['inca', 'coca', 'pepsi', 'gaseosa', 'kola'], url: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['agua', 'san mateo'], url: 'https://images.unsplash.com/photo-1548839140-29a749e1bc4c?auto=format&fit=crop&w=400&q=80' },
+  { palabras: ['agua', 'san mateo'], url: 'https://images.unsplash.com/photo-1523362628745-0c100150b504?auto=format&fit=crop&w=400&q=80' },
   { palabras: ['frugos', 'cifrut', 'jugo', 'nectar', 'néctar'], url: 'https://images.unsplash.com/photo-1600271886742-f049cd451bba?auto=format&fit=crop&w=400&q=80' },
   { palabras: ['leche', 'gloria azul'], url: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=400&q=80' },
   { palabras: ['yogurt', 'yogur'], url: 'https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=400&q=80' },
