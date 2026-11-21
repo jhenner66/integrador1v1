@@ -416,9 +416,12 @@
                 <div class="flex-1 w-full space-y-2">
                   <div class="flex items-center justify-between flex-wrap gap-2">
                     <span class="text-xs font-extrabold uppercase tracking-wider text-[#3A704F]">Escanea con Yape o Plin</span>
-                    <span class="font-extrabold text-base text-[#234E35] ad-num">S/ {{ formatoPrecio(totalConEnvio) }}</span>
+                    <span class="font-extrabold text-base text-[#234E35] ad-num">S/ {{ formatoPrecio(totalPrecio) }}</span>
                   </div>
-                  <p class="text-xs text-gray-600">Titular: <strong>D' Todo Minimarket S.A.C.</strong> · Celular: <strong>987 654 321</strong></p>
+                  <p class="text-xs text-gray-600">
+                    Titular: <strong>D' Todo Minimarket S.A.C.</strong> · Celular: <strong>987 654 321</strong>
+                    <span v-if="form.tipoEntrega === 'domicilio'" class="text-gray-500"> · Envío S/ 5.00 al repartidor</span>
+                  </p>
                   <div class="flex flex-wrap gap-2 items-center pt-1">
                     <button type="button" class="text-xs font-bold bg-white border border-[#D2E4D5] text-[#234E35] px-3 py-1.5 rounded-lg hover:bg-[#EAF2EC] transition cursor-pointer" @click="copiarNumeroYape">
                       Copiar 987 654 321
@@ -913,11 +916,8 @@ const form = ref({
 const consultandoDocumento = ref(false)
 const estadoRucCheckout = ref('')
 
-const totalConEnvio = computed(() =>
-  totalPrecio.value + (form.value.tipoEntrega === 'domicilio' ? 5 : 0)
-)
 const qrPagoCheckout = computed(() =>
-  generarQrSvg(`YAPE|987654321|DTODO|${totalConEnvio.value.toFixed(2)}`, 140)
+  generarQrSvg(`YAPE|987654321|DTODO|${totalPrecio.value.toFixed(2)}`, 140)
 )
 
 const copiarNumeroYape = async () => {
