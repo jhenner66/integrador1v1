@@ -18,6 +18,8 @@ class DetalleVenta extends Model
         'precio_unitario' => 'decimal:2',
     ];
 
+    protected $appends = ['subtotal'];
+
     public function getSubtotalAttribute(): float
     {
         return round($this->cantidad * $this->precio_unitario, 2);

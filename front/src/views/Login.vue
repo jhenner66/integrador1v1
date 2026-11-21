@@ -1,6 +1,6 @@
 <template>
   <div class="min-h-screen flex bg-white font-sans text-[#234E35]">
-    
+
     <!-- LADO IZQUIERDO: Banner e Imagen -->
     <div class="hidden lg:flex lg:w-1/2 bg-[#F1F6F0] p-12 flex-col justify-between rounded-r-3xl my-2 border-r border-[#E0EBE2]">
       <div class="flex items-center gap-3">
@@ -38,182 +38,257 @@
 
     <!-- LADO DERECHO: Formulario Dinámico -->
     <div class="w-full lg:w-1/2 flex flex-col relative p-6 sm:p-12">
-      
-      <!-- Botón Superior para alternar entre Cliente y Empleado -->
-      <div class="absolute top-6 right-6 sm:top-8 sm:right-12">
-        <button 
-          v-if="modo !== 'empleado'" 
-          @click="cambiarModo('empleado')" 
-          class="flex items-center gap-2 text-sm font-semibold text-[#3A704F] hover:text-[#234E35] transition-colors"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
-          INICIA COMO EMPLEADO
-        </button>
-        <button 
-          v-else 
-          @click="cambiarModo('cliente')" 
-          class="flex items-center gap-2 text-sm font-semibold text-[#3A704F] hover:text-[#234E35] transition-colors"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
-          SOY CLIENTE
-        </button>
+
+      <!-- Marca visible en móvil + Botón alternar Cliente/Empleado -->
+      <div class="flex items-center justify-between gap-4">
+        <div class="flex items-center gap-2.5 lg:hidden">
+          <div class="bg-[#234E35] text-white p-2 rounded-xl">
+            <Icon name="store" style="width:18px;height:18px" />
+          </div>
+          <div>
+            <div class="font-bold text-base leading-tight">D' Todo</div>
+            <div class="text-[9px] font-semibold tracking-widest text-gray-500 uppercase">Minimarket</div>
+          </div>
+        </div>
+
+        <div class="ml-auto">
+          <button
+            v-if="modo !== 'empleado'"
+            type="button"
+            class="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#3A704F] hover:text-[#234E35] transition-colors px-3 py-2 rounded-xl hover:bg-[#F1F6F0]"
+            @click="cambiarModo('empleado')"
+          >
+            <Icon name="users" style="width:16px;height:16px" />
+            SOY EMPLEADO
+          </button>
+          <button
+            v-else
+            type="button"
+            class="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#3A704F] hover:text-[#234E35] transition-colors px-3 py-2 rounded-xl hover:bg-[#F1F6F0]"
+            @click="cambiarModo('cliente')"
+          >
+            <Icon name="shop" style="width:16px;height:16px" />
+            SOY CLIENTE
+          </button>
+        </div>
       </div>
 
       <!-- Contenedor del Formulario -->
-      <div class="flex-1 flex flex-col justify-center max-w-md mx-auto w-full mt-16 lg:mt-0">
-        
+      <div class="flex-1 flex flex-col justify-center max-w-md mx-auto w-full mt-10 lg:mt-0">
         <div class="inline-flex items-center gap-2 bg-[#EAF2EC] text-[#234E35] px-3 py-1.5 rounded-full text-xs font-semibold w-max mb-6">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"></path></svg>
-          {{ modo === 'registro' ? 'Únete a nuestra familia' : 'Qué bueno tenerte de vuelta' }}
+          <Icon :name="modo === 'empleado' ? 'shield' : 'store'" style="width:14px;height:14px" />
+          {{ modo === 'registro' ? 'Únete a nuestra familia' : (modo === 'empleado' ? 'Acceso interno del equipo' : 'Qué bueno tenerte de vuelta') }}
         </div>
 
         <h2 class="text-3xl font-bold mb-2">
           {{ modo === 'registro' ? 'Crea tu cuenta' : 'Inicia sesión' }}
         </h2>
         <p class="text-gray-500 text-sm mb-8">
-          {{ modo === 'empleado' ? 'Acceso exclusivo para el personal.' : 'Entra a tu cuenta y ten tu próxima compra a un paso.' }}
+          {{ modo === 'empleado' ? 'Acceso exclusivo para personal autorizado.' : 'Entra con tu DNI y ten tu próxima compra a un paso.' }}
         </p>
 
-        <!-- Formulario -->
-        <form @submit.prevent="procesarFormulario" class="space-y-5">
-          
-          <!-- DNI (Solo para Cliente o Registro) -->
+        <form class="space-y-5" @submit.prevent="procesarFormulario">
+          <!-- DNI (Cliente o Registro) -->
           <div v-if="modo !== 'empleado'">
-            <label class="block text-sm font-bold mb-2 text-[#234E35]">DNI</label>
-            <input 
-              v-model="formulario.dni" 
-              type="text" 
-              maxlength="8"
-              required
-              placeholder="Ejm: 12345678" 
-              class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#234E35] focus:border-[#234E35] outline-none transition-all"
-            >
+            <div class="flex items-center justify-between mb-2">
+              <label class="block text-sm font-bold text-[#234E35]">DNI (8 a 11 dígitos)</label>
+              <span v-if="identidadVerificada" class="ad-badge ok">Identidad verificada</span>
+            </div>
+            <div class="flex gap-2">
+              <input
+                v-model.trim="formulario.dni"
+                type="text"
+                inputmode="numeric"
+                maxlength="11"
+                required
+                placeholder="Ej: 12345678"
+                class="flex-1 px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#234E35] focus:border-[#234E35] outline-none transition-colors"
+                @input="alCambiarDni"
+              >
+              <button
+                v-if="modo === 'registro'"
+                type="button"
+                :disabled="consultandoDni"
+                class="bg-[#EAF2EC] hover:bg-[#D2E4D5] text-[#234E35] text-xs font-bold px-4 rounded-xl border border-[#D2E4D5] transition whitespace-nowrap cursor-pointer disabled:opacity-60"
+                @click="consultarDni"
+              >
+                {{ consultandoDni ? 'Buscando...' : 'RENIEC' }}
+              </button>
+            </div>
           </div>
 
-          <!-- Correo (Solo para Empleado) -->
+          <!-- Correo (Empleado) -->
           <div v-if="modo === 'empleado'">
             <label class="block text-sm font-bold mb-2 text-[#234E35]">Correo Electrónico</label>
-            <input 
-              v-model="formulario.email" 
-              type="email" 
+            <input
+              v-model.trim="formulario.email"
+              type="email"
               required
-              placeholder="empleado@dtodo.com" 
-              class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#234E35] outline-none transition-all"
+              autocomplete="email"
+              placeholder="empleado@dtodo.com"
+              class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#234E35] focus:border-[#234E35] outline-none transition-colors"
             >
           </div>
 
-          <!-- Contraseña (Solo para Empleado) -->
+          <!-- Contraseña (Empleado) -->
           <div v-if="modo === 'empleado'">
             <label class="block text-sm font-bold mb-2 text-[#234E35]">Contraseña</label>
-            <input 
-              v-model="formulario.password" 
-              type="password" 
-              required
-              placeholder="••••••••" 
-              class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#234E35] outline-none transition-all"
-            >
+            <div class="relative">
+              <input
+                v-model="formulario.password"
+                :type="verPassword ? 'text' : 'password'"
+                required
+                autocomplete="current-password"
+                placeholder="••••••••"
+                class="w-full pl-4 pr-11 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#234E35] focus:border-[#234E35] outline-none transition-colors"
+              >
+              <button
+                type="button"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#234E35] p-1"
+                :aria-label="verPassword ? 'Ocultar contraseña' : 'Ver contraseña'"
+                @click="verPassword = !verPassword"
+              >
+                <Icon :name="verPassword ? 'eyeOff' : 'eye'" style="width:18px;height:18px" />
+              </button>
+            </div>
           </div>
 
-          <!-- Nombres (Solo para Registro) -->
+          <!-- Nombres (Registro) -->
           <div v-if="modo === 'registro'">
             <label class="block text-sm font-bold mb-2 text-[#234E35]">Nombres Completos</label>
-            <input 
-              v-model="formulario.nombre" 
-              type="text" 
+            <input
+              v-model.trim="formulario.nombre"
+              type="text"
               required
-              placeholder="Ejm: Juan Pérez" 
-              class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#234E35] outline-none transition-all"
+              minlength="2"
+              placeholder="Se autocompleta con RENIEC o ingrésalo manual"
+              class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#234E35] focus:border-[#234E35] outline-none transition-colors"
             >
           </div>
 
-          <!-- Mensaje de Error -->
-          <p v-if="errorMsg" class="text-red-500 text-sm font-semibold">{{ errorMsg }}</p>
+          <div v-if="errorMsg" class="ad-error">{{ errorMsg }}</div>
 
-          <!-- Botón de Acción -->
-          <button 
-            type="submit" 
+          <button
+            type="submit"
             :disabled="cargando"
-            class="w-full bg-[#234E35] hover:bg-[#1A3A27] text-white font-bold py-3.5 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-lg shadow-[#234E35]/30 disabled:opacity-70"
+            class="w-full bg-[#234E35] hover:bg-[#1A3A27] text-white font-bold py-3.5 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-lg shadow-[#234E35]/20 disabled:opacity-60 cursor-pointer"
           >
-            {{ cargando ? 'Cargando...' : (modo === 'registro' ? 'Registrarme' : 'Ingresar al Sistema') }}
+            {{ cargando ? 'Verificando...' : (modo === 'registro' ? 'Registrarme e ingresar' : 'Ingresar al Sistema') }}
           </button>
         </form>
 
-        <!-- Enlaces Inferiores -->
         <p v-if="modo === 'cliente'" class="text-center mt-6 text-sm text-gray-500 font-medium">
-          ¿Es tu primera visita? <button type="button" @click="cambiarModo('registro')" class="text-[#234E35] font-bold hover:underline">Crea tu cuenta</button>
+          ¿Es tu primera visita?
+          <button type="button" class="text-[#234E35] font-bold hover:underline" @click="cambiarModo('registro')">Crea tu cuenta</button>
         </p>
         <p v-if="modo === 'registro'" class="text-center mt-6 text-sm text-gray-500 font-medium">
-          ¿Ya tienes cuenta? <button type="button" @click="cambiarModo('cliente')" class="text-[#234E35] font-bold hover:underline">Inicia sesión</button>
+          ¿Ya tienes cuenta?
+          <button type="button" class="text-[#234E35] font-bold hover:underline" @click="cambiarModo('cliente')">Inicia sesión</button>
         </p>
       </div>
 
-      <!-- Footer Derecho -->
       <div class="mt-auto pt-8 text-center text-xs text-gray-400 flex flex-col items-center gap-2">
-        <p>© 2026 D' Todo Minimarket · Privacidad · Términos y condiciones</p>
+        <p>© 2026 D' Todo Minimarket · Hora de Lima · Plataforma segura</p>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import api from '../services/api' // Para llamar al endpoint de registro
+import { mensajeError } from '../services/errores'
+import api from '../services/api'
+import Icon from '../components/Icon.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
 
 const cargando = ref(false)
+const consultandoDni = ref(false)
+const identidadVerificada = ref(false)
 const errorMsg = ref('')
-
-// Controla qué formulario se muestra ('cliente', 'empleado' o 'registro')
-const modo = ref('cliente') 
+const verPassword = ref(false)
+const modo = ref('cliente')
 
 const formulario = ref({
   dni: '',
   email: '',
   password: '',
-  nombre: ''
+  nombre: '',
 })
 
 const cambiarModo = (nuevoModo) => {
   modo.value = nuevoModo
   errorMsg.value = ''
-  // Limpiamos el formulario al cambiar de modo
+  verPassword.value = false
+  identidadVerificada.value = false
   formulario.value = { dni: '', email: '', password: '', nombre: '' }
 }
 
-const procesarFormulario = async () => {
-  cargando.value = true
+const validarDni = (dni) => /^\d{8,11}$/.test(dni)
+
+const alCambiarDni = () => {
+  identidadVerificada.value = false
+  if (modo.value === 'registro' && /^\d{8}$/.test(formulario.value.dni) && !formulario.value.nombre) {
+    consultarDni()
+  }
+}
+
+const consultarDni = async () => {
   errorMsg.value = ''
-  
+  if (!/^\d{8}$/.test(formulario.value.dni)) {
+    errorMsg.value = 'Ingresa un DNI de 8 dígitos para consultar RENIEC.'
+    return
+  }
+  consultandoDni.value = true
+  try {
+    const { data } = await api.get(`/consultas/documento/${formulario.value.dni}`)
+    if (data?.nombre_completo) {
+      formulario.value.nombre = data.nombre_completo
+      identidadVerificada.value = true
+    }
+  } catch (e) {
+    errorMsg.value = mensajeError(e, 'No se pudo consultar el DNI en este momento.')
+  } finally {
+    consultandoDni.value = false
+  }
+}
+
+const procesarFormulario = async () => {
+  errorMsg.value = ''
+
+  if (modo.value !== 'empleado' && !validarDni(formulario.value.dni)) {
+    errorMsg.value = 'El DNI debe contener entre 8 y 11 dígitos numéricos.'
+    return
+  }
+
+  cargando.value = true
   try {
     if (modo.value === 'cliente') {
       await auth.loginCliente({ dni: formulario.value.dni })
       router.push('/catalogo')
-    } 
-    else if (modo.value === 'empleado') {
+    } else if (modo.value === 'empleado') {
       await auth.login({ email: formulario.value.email, password: formulario.value.password })
-      // Redirige usando Vue Router (tu router beforeEach decidirá a qué pantalla enviarlo según su rol)
-      router.push('/dashboard') 
-    }
-    else if (modo.value === 'registro') {
-      // 1. Registramos al usuario en la base de datos
-      await api.post('/registro-cliente', {
+      router.push('/')
+    } else if (modo.value === 'registro') {
+      await auth.registrarCliente({
         dni: formulario.value.dni,
-        nombre: formulario.value.nombre
+        nombre: formulario.value.nombre,
       })
-      // 2. Si el registro fue exitoso, lo logueamos automáticamente
-      await auth.loginCliente({ dni: formulario.value.dni })
       router.push('/catalogo')
     }
   } catch (error) {
-    console.error(error)
-    errorMsg.value = error.response?.data?.message || 'Error al procesar la solicitud. Verifica tus datos.'
+    errorMsg.value = mensajeError(error, 'Error al iniciar sesión. Verifica tus datos.')
   } finally {
     cargando.value = false
   }
 }
+
+onMounted(() => {
+  if (auth.estaAutenticado) {
+    router.replace(auth.esCliente ? '/catalogo' : '/')
+  }
+})
 </script>

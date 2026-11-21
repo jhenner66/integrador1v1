@@ -59,10 +59,10 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
-          'options' => [
-             \PDO::MYSQL_ATTR_SSL_CA => base_path('isrgrootx1.pem'),
-             \PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => false,
-         ],
+            'options' => extension_loaded('pdo_mysql') && defined('PDO::MYSQL_ATTR_SSL_CA') ? array_filter([
+                \PDO::MYSQL_ATTR_SSL_CA => file_exists(base_path('isrgrootx1.pem')) ? base_path('isrgrootx1.pem') : env('MYSQL_ATTR_SSL_CA'),
+                \PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => filter_var(env('DB_SSL_VERIFY', false), FILTER_VALIDATE_BOOLEAN),
+            ], static fn ($value) => $value !== null && $value !== '') : [],
         ],
 
         'mariadb' => [

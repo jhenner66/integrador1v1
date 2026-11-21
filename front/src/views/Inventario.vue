@@ -6,10 +6,13 @@
       <div>
         <div class="ad-eyebrow"><Icon name="lock" style="width:12px;height:12px" /> Acceso: Administrador y Almacén</div>
         <h1 class="ad-title">Inventario</h1>
-        <p class="ad-subtitle">Consulta productos, controla existencias y registra movimientos.</p>
+        <p class="ad-subtitle">Consulta productos, controla existencias, vencimientos y registra movimientos.</p>
       </div>
       <div class="ad-actions">
-        <button class="ad-btn ad-btn-outline" @click="abrirReporte"><Icon name="history" /> Historial de movimientos</button>
+        <button class="ad-btn ad-btn-outline" :disabled="exportandoPdf" @click="exportarInventarioPdf">
+          <Icon name="file" /> {{ exportandoPdf ? 'Generando PDF...' : 'Exportar PDF' }}
+        </button>
+        <button class="ad-btn ad-btn-outline" @click="abrirReporte"><Icon name="history" /> Kardex / Movimientos</button>
         <button class="ad-btn ad-btn-primary" @click="abrirModalNuevo"><Icon name="plus" /> Nuevo producto</button>
       </div>
     </div>
@@ -17,9 +20,10 @@
     <!-- Resumen -->
     <div class="ad-card flex items-center justify-between flex-wrap gap-3" style="padding: 14px 22px; margin-bottom: 18px; font-size: 13px">
       <div class="flex items-center gap-6 flex-wrap">
-        <span>{{ productos.length }} productos registrados</span>
-        <span :class="criticos > 0 ? 'ad-danger-text' : 'ad-muted'" style="font-weight: 400">{{ criticos }} con stock crítico</span>
-        <span class="ad-muted">{{ categorias.length }} categorías</span>
+        <span class="ad-strong ad-num">{{ productosActivosCount }} productos activos</span>
+        <span :class="criticos > 0 ? 'ad-danger-text' : 'ad-muted'" class="ad-num">{{ criticos }} con stock crítico</span>
+        <span :class="porVencerCount > 0 ? 'ad-badge warn' : 'ad-muted'" class="ad-num">{{ porVencerCount }} por vencer / vencidos</span>
+        <span class="ad-muted ad-num">{{ categorias.length }} categorías</span>
       </div>
       <span class="ad-muted flex items-center gap-2" style="font-size: 12px">
         <Icon name="cloud" style="width:14px;height:14px" /> Sincronizado · {{ horaSync }}
@@ -29,53 +33,96 @@
     <!-- Catálogo de productos -->
     <div class="ad-card" style="overflow: hidden">
       <div style="padding: 20px 22px 16px">
-        <h2 class="ad-card-title">Catálogo de productos</h2>
-        <p class="ad-card-sub">Precios de venta en soles · stock en unidades</p>
+        <div class="flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <h2 class="ad-card-title">Catálogo de productos</h2>
+            <p class="ad-card-sub">Precios de venta en soles · stock en unidades</p>
+          </div>
+          <div class="ad-chips">
+            <button
+              v-for="chip in chipsFiltro"
+              :key="chip.id"
+              type="button"
+              class="ad-chip"
+              :class="{ active: chipActivo === chip.id }"
+              @click="seleccionarChip(chip.id)"
+            >
+              {{ chip.label }}
+            </button>
+          </div>
+        </div>
 
         <form class="flex gap-3 flex-wrap" style="margin-top: 16px" @submit.prevent="aplicarBusqueda">
           <div class="ad-input-icon" style="flex: 1; min-width: 220px">
             <Icon name="search" />
-            <input v-model="busqueda" type="text" class="ad-input" placeholder="Buscar por código o nombre" />
+            <input v-model="busqueda" type="text" class="ad-input" placeholder="Buscar por nombre, código o código de barras" />
           </div>
-          <select v-model="categoriaFiltro" class="ad-select" style="width: 220px">
+          <select v-model="categoriaFiltro" class="ad-select" style="width: 200px">
             <option value="">Todas las categorías</option>
             <option v-for="cat in categorias" :key="cat.id_categoria" :value="cat.id_categoria">{{ cat.nombre }}</option>
+          </select>
+          <select v-model="orden" class="ad-select" style="width: 170px">
+            <option value="nombre_asc">Nombre (A-Z)</option>
+            <option value="stock_asc">Menor stock</option>
+            <option value="precio_asc">Menor precio</option>
+            <option value="precio_desc">Mayor precio</option>
           </select>
           <button type="submit" class="ad-btn ad-btn-outline">Buscar</button>
         </form>
       </div>
 
-      <div class="ad-table-wrap">
+      <div v-if="cargando" class="ad-empty">Cargando inventario...</div>
+      <div v-else class="ad-table-wrap">
         <table class="ad-table">
           <thead>
             <tr>
               <th>Código</th>
               <th>Producto</th>
               <th>Categoría</th>
-              <th>Precio</th>
+              <th class="num">Precio</th>
               <th>Stock</th>
+              <th>Vencimiento</th>
               <th>Acciones</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="productosFiltrados.length === 0">
-              <td colspan="6" class="ad-empty">No se encontraron productos.</td>
+              <td colspan="7" class="ad-empty">No se encontraron productos con los filtros actuales.</td>
             </tr>
             <tr v-for="p in productosPagina" :key="p.id_producto">
-              <td class="ad-muted">{{ p.codigo }}</td>
-              <td class="ad-strong">{{ p.nombre }}</td>
-              <td>{{ obtenerNombreCategoria(p.id_categoria) }}</td>
-              <td>S/ {{ formatear(p.precio) }}</td>
+              <td class="ad-muted">
+                <div>{{ p.codigo }}</div>
+                <div v-if="p.codigo_barras" style="font-size: 10.5px">{{ p.codigo_barras }}</div>
+              </td>
               <td>
-                <span :class="esCritico(p) ? 'ad-danger-text' : ''">{{ p.stock }} un.</span>
-                <span v-if="esCritico(p)" class="ad-badge danger" style="margin-left: 8px">
-                  {{ Number(p.stock) < Number(p.stock_minimo) ? 'Bajo mínimo' : 'En mínimo' }}
+                <div class="ad-strong">{{ p.nombre }}</div>
+                <div v-if="!p.activo" class="ad-badge neutral" style="margin-top: 3px">Dado de baja</div>
+              </td>
+              <td>{{ obtenerNombreCategoria(p.id_categoria) }}</td>
+              <td class="num ad-strong">S/ {{ formatear(p.precio) }}</td>
+              <td>
+                <span :class="esCritico(p) ? 'ad-danger-text' : ''" class="ad-num">{{ p.stock }} un.</span>
+                <span v-if="p.activo && esCritico(p)" class="ad-badge danger" style="margin-left: 6px">
+                  {{ Number(p.stock) === 0 ? 'Agotado' : (Number(p.stock) < Number(p.stock_minimo) ? 'Bajo mínimo' : 'En mínimo') }}
+                </span>
+              </td>
+              <td>
+                <span v-if="!p.fecha_vencimiento" class="ad-muted">—</span>
+                <span v-else class="ad-badge" :class="claseVencimiento(p.fecha_vencimiento)">
+                  {{ formatearFechaCorta(p.fecha_vencimiento) }}
                 </span>
               </td>
               <td style="white-space: nowrap">
-                <button class="ad-btn ad-btn-outline ad-btn-sm" title="Ajustar stock" @click="abrirModalMovimiento(p)">± Stock</button>
-                <button class="ad-link ok" style="margin-left: 8px" @click="editarProducto(p)">Editar</button>
-                <button class="ad-link danger" @click="borrarProducto(p.id_producto, p.nombre)">Borrar</button>
+                <template v-if="p.activo">
+                  <button class="ad-btn ad-btn-outline ad-btn-sm" title="Ajustar stock" @click="abrirModalMovimiento(p)">± Stock</button>
+                  <button class="ad-link ok" style="margin-left: 6px" @click="editarProducto(p)">Editar</button>
+                  <button v-if="auth.esAdministrador" class="ad-link danger" @click="pedirBaja(p)">Baja</button>
+                </template>
+                <template v-else>
+                  <button class="ad-btn ad-btn-outline ad-btn-sm" @click="reactivarProducto(p)">
+                    <Icon name="rotateCcw" style="width:13px;height:13px" /> Reactivar
+                  </button>
+                </template>
               </td>
             </tr>
           </tbody>
@@ -86,36 +133,41 @@
         <span>Mostrando {{ productosPagina.length }} de {{ productosFiltrados.length }} productos</span>
         <div class="ad-pager">
           <button class="ad-btn ad-btn-outline ad-btn-sm" :disabled="pagina <= 1" @click="pagina--">Anterior</button>
-          <span class="cur">{{ pagina }}</span>
+          <span class="cur">{{ pagina }} / {{ totalPaginas }}</span>
           <button class="ad-btn ad-btn-outline ad-btn-sm" :disabled="pagina >= totalPaginas" @click="pagina++">Siguiente</button>
         </div>
       </div>
     </div>
 
     <div class="ad-callout danger">
-      <Icon name="alert" /> Stock crítico: igual o inferior al mínimo configurado. La etiqueta complementa el color de alerta.
+      <Icon name="alert" /> Stock crítico: igual o inferior al mínimo configurado. Los productos dados de baja conservan su trazabilidad y pueden reactivarse cuando sea necesario.
     </div>
 
-    <!-- ============ MODAL: HISTORIAL DE MOVIMIENTOS ============ -->
+    <!-- ============ MODAL: HISTORIAL DE MOVIMIENTOS (KARDEX) ============ -->
     <div v-if="modalReporte" class="ad-overlay" @click.self="modalReporte = false">
       <div class="ad-modal wide">
         <div class="ad-modal-head">
-          <div class="ad-modal-eyebrow">Inventario / Movimientos</div>
+          <div class="ad-modal-eyebrow">Inventario / Kardex</div>
           <h2 class="ad-modal-title">Historial de movimientos</h2>
-          <p class="ad-modal-sub">Trazabilidad de entradas y salidas del inventario.</p>
+          <p class="ad-modal-sub">Trazabilidad de entradas, salidas, recepciones y ventas.</p>
           <button class="ad-modal-x" @click="modalReporte = false"><Icon name="x" /></button>
         </div>
 
         <div class="ad-modal-body">
-          <div class="flex gap-3 flex-wrap">
-            <select v-model="histProducto" class="ad-select" style="flex: 1; min-width: 200px">
+          <div class="flex gap-3 flex-wrap items-center">
+            <select v-model="histProducto" class="ad-select" style="flex: 1; min-width: 180px">
               <option value="">Todos los productos</option>
               <option v-for="n in productosEnHistorial" :key="n" :value="n">{{ n }}</option>
             </select>
+            <select v-model="histTipo" class="ad-select" style="width: 140px">
+              <option value="">Todos tipos</option>
+              <option value="entrada">Entradas</option>
+              <option value="salida">Salidas</option>
+            </select>
             <div class="flex items-center gap-2">
-              <input v-model="histDesde" type="date" class="ad-input" style="width: 150px" />
+              <input v-model="histDesde" type="date" class="ad-input" style="width: 145px" />
               <span class="ad-muted">—</span>
-              <input v-model="histHasta" type="date" class="ad-input" style="width: 150px" />
+              <input v-model="histHasta" type="date" class="ad-input" style="width: 145px" />
             </div>
           </div>
 
@@ -126,30 +178,37 @@
                   <th>Fecha y hora</th>
                   <th>Producto</th>
                   <th>Tipo</th>
-                  <th>Cantidad</th>
+                  <th class="num">Cantidad</th>
+                  <th>Responsable</th>
                   <th>Motivo</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-if="historialFiltrado.length === 0">
-                  <td colspan="5" class="ad-empty">No hay movimientos registrados.</td>
+                  <td colspan="6" class="ad-empty">No hay movimientos registrados con estos filtros.</td>
                 </tr>
                 <tr v-for="h in historialFiltrado" :key="h.id_movimiento">
-                  <td style="white-space: nowrap">{{ formatearFecha(h.created_at) }}</td>
+                  <td style="white-space: nowrap">{{ formatearFechaHora(h.fecha || h.created_at) }}</td>
                   <td>{{ nombreMovimiento(h) }}</td>
                   <td><span class="ad-badge" :class="claseTipoMovimiento(h.tipo_movimiento)">{{ etiquetaTipo(h.tipo_movimiento) }}</span></td>
-                  <td style="white-space: nowrap">{{ cantidadConSigno(h) }}</td>
+                  <td class="num ad-strong" style="white-space: nowrap">{{ cantidadConSigno(h) }}</td>
+                  <td class="ad-muted">{{ h.usuario?.nombre || 'Sistema' }}</td>
                   <td>{{ h.motivo || 'Sin detalle' }}</td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <p class="ad-muted" style="font-size: 12px">{{ historialFiltrado.length }} movimientos · Las cantidades indican unidades de producto.</p>
+          <p class="ad-muted" style="font-size: 12px">{{ historialFiltrado.length }} movimientos mostrados · Las cantidades indican unidades.</p>
         </div>
 
         <div class="ad-modal-foot">
           <span>Consulta de registros</span>
-          <div class="btns"><button class="ad-btn ad-btn-primary" @click="modalReporte = false">Cerrar</button></div>
+          <div class="btns">
+            <button type="button" class="ad-btn ad-btn-outline" @click="exportarKardexCsv">
+              <Icon name="download" /> Exportar CSV
+            </button>
+            <button type="button" class="ad-btn ad-btn-primary" @click="modalReporte = false">Cerrar</button>
+          </div>
         </div>
       </div>
     </div>
@@ -171,13 +230,19 @@
 
           <div>
             <label class="ad-label">Nombre del producto *</label>
-            <input v-model="productoEditando.nombre" type="text" class="ad-input" required />
+            <input v-model.trim="productoEditando.nombre" type="text" class="ad-input" maxlength="150" required />
           </div>
           <div class="ad-grid2">
             <div>
-              <label class="ad-label">Código *</label>
-              <input v-model="productoEditando.codigo" type="text" class="ad-input" required />
+              <label class="ad-label">Código interno *</label>
+              <input v-model.trim="productoEditando.codigo" type="text" class="ad-input" maxlength="50" required />
             </div>
+            <div>
+              <label class="ad-label">Código de barras</label>
+              <input v-model.trim="productoEditando.codigo_barras" type="text" class="ad-input" maxlength="50" placeholder="Opcional (EAN)" />
+            </div>
+          </div>
+          <div class="ad-grid2">
             <div>
               <label class="ad-label">Categoría *</label>
               <select v-model="productoEditando.id_categoria" class="ad-select" required>
@@ -185,12 +250,20 @@
                 <option v-for="cat in categorias" :key="cat.id_categoria" :value="cat.id_categoria">{{ cat.nombre }}</option>
               </select>
             </div>
+            <div>
+              <label class="ad-label">Fecha de vencimiento</label>
+              <input v-model="productoEditando.fecha_vencimiento" type="date" class="ad-input" />
+            </div>
           </div>
           <div>
-            <label class="ad-label">Precio de venta (S/) *</label>
-            <input v-model.number="productoEditando.precio" type="number" step="0.01" min="0" class="ad-input" required />
+            <label class="ad-label">Descripción / Presentación</label>
+            <input v-model.trim="productoEditando.descripcion" type="text" class="ad-input" maxlength="255" placeholder="Ej: Bolsa 1 kg, Botella 500 ml…" />
           </div>
-          <div class="ad-grid2">
+          <div class="ad-grid2" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
+            <div>
+              <label class="ad-label">Precio (S/) *</label>
+              <input v-model.number="productoEditando.precio" type="number" step="0.01" min="0" class="ad-input" required />
+            </div>
             <div>
               <label class="ad-label">{{ productoEditando.id_producto ? 'Stock actual *' : 'Stock inicial *' }}</label>
               <input v-model.number="productoEditando.stock" type="number" min="0" class="ad-input" required />
@@ -202,7 +275,7 @@
           </div>
           <div class="ad-note">
             <Icon name="info" />
-            {{ productoEditando.id_producto ? 'Para registrar entradas o salidas con un motivo, utiliza ± Stock.' : 'Se mostrará una alerta cuando el stock sea igual o inferior al mínimo.' }}
+            {{ productoEditando.id_producto ? 'Si modificas el stock directamente, se registrará el ajuste en el Kardex.' : 'Se mostrará una alerta automática cuando el stock sea igual o inferior al mínimo.' }}
           </div>
         </div>
 
@@ -210,7 +283,9 @@
           <span>Los campos marcados con * son obligatorios</span>
           <div class="btns">
             <button type="button" class="ad-btn ad-btn-outline" @click="modalProducto = false">Cancelar</button>
-            <button type="submit" class="ad-btn ad-btn-primary">{{ productoEditando.id_producto ? 'Guardar cambios' : 'Crear producto' }}</button>
+            <button type="submit" class="ad-btn ad-btn-primary" :disabled="guardando">
+              {{ guardando ? 'Guardando...' : (productoEditando.id_producto ? 'Guardar cambios' : 'Crear producto') }}
+            </button>
           </div>
         </div>
       </form>
@@ -252,7 +327,7 @@
           </div>
           <div>
             <label class="ad-label">Motivo *</label>
-            <input v-model="movimiento.motivo" type="text" class="ad-input" placeholder="Ej: Compra, Merma…" required />
+            <input v-model.trim="movimiento.motivo" type="text" class="ad-input" maxlength="150" placeholder="Ej: Compra directa, Merma, Conteo físico…" required />
           </div>
 
           <div class="ad-panel info flex items-center justify-between gap-3" style="font-size: 13px">
@@ -263,17 +338,41 @@
             </span>
             <strong style="font-size: 15px">Nuevo stock: {{ nuevoStock }} un.</strong>
           </div>
-          <p class="ad-muted" style="font-size: 12px">El movimiento quedará asociado a {{ auth.usuario?.nombre || 'tu usuario' }} en el historial.</p>
+          <p class="ad-muted" style="font-size: 12px">El movimiento quedará asociado a {{ auth.usuario?.nombre || 'tu usuario' }} en el Kardex.</p>
         </div>
 
         <div class="ad-modal-foot">
           <span>Los campos marcados con * son obligatorios</span>
           <div class="btns">
             <button type="button" class="ad-btn ad-btn-outline" @click="modalMovimiento = false">Cancelar</button>
-            <button type="submit" class="ad-btn ad-btn-primary">Guardar ajuste</button>
+            <button type="submit" class="ad-btn ad-btn-primary" :disabled="guardando">{{ guardando ? 'Guardando...' : 'Guardar ajuste' }}</button>
           </div>
         </div>
       </form>
+    </div>
+
+    <!-- ============ MODAL: CONFIRMAR BAJA ============ -->
+    <div v-if="productoBaja" class="ad-overlay" @click.self="productoBaja = null">
+      <div class="ad-modal" style="max-width: 440px">
+        <div class="ad-modal-head">
+          <div class="ad-modal-eyebrow">Inventario / Dar de baja</div>
+          <h2 class="ad-modal-title">Dar de baja producto</h2>
+          <p class="ad-modal-sub">¿Deseas dar de baja "{{ productoBaja.nombre }}"? Dejará de aparecer en catálogo y POS, conservando su historial.</p>
+          <button type="button" class="ad-modal-x" @click="productoBaja = null"><Icon name="x" /></button>
+        </div>
+        <div class="ad-modal-body" style="padding-top: 12px">
+          <div v-if="errorModal" class="ad-error">{{ errorModal }}</div>
+        </div>
+        <div class="ad-modal-foot">
+          <span>Se puede reactivar luego</span>
+          <div class="btns">
+            <button class="ad-btn ad-btn-outline" @click="productoBaja = null">Cancelar</button>
+            <button class="ad-btn ad-btn-danger" :disabled="guardando" @click="confirmarBaja">
+              {{ guardando ? 'Procesando...' : 'Dar de baja' }}
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
 
   </div>
@@ -282,19 +381,29 @@
 <script setup>
 import { onMounted, ref, computed, watch } from 'vue'
 import api from '../services/api'
+import { mensajeError } from '../services/errores'
 import { useAuthStore } from '../stores/auth'
+import { useAlertasStore } from '../stores/alertas'
+import { useToastStore } from '../stores/toast'
+import { formatearMoneda, formatearFecha, formatearFechaCorta, descargarBlob } from '../utils/format'
 import Icon from '../components/Icon.vue'
 
 const auth = useAuthStore()
+const alertasStore = useAlertasStore()
+const toast = useToastStore()
 
-// Variables reactivas
 const productos = ref([])
 const categorias = ref([])
+const cargando = ref(true)
+const guardando = ref(false)
+const exportandoPdf = ref(false)
 const busqueda = ref('')
 const terminoAplicado = ref('')
 const categoriaFiltro = ref('')
+const chipActivo = ref('todos')
+const orden = ref('nombre_asc')
 const pagina = ref(1)
-const POR_PAGINA = 8
+const POR_PAGINA = 10
 const horaSync = ref('--:--')
 
 const modalProducto = ref(false)
@@ -305,28 +414,49 @@ const modalMovimiento = ref(false)
 const productoMovimiento = ref(null)
 const movimiento = ref({ tipo_movimiento: 'entrada', cantidad: 1, motivo: '' })
 
-// Historial
+const productoBaja = ref(null)
+
 const modalReporte = ref(false)
 const historial = ref([])
 const histProducto = ref('')
+const histTipo = ref('')
 const histDesde = ref('')
 const histHasta = ref('')
 
-// ---------- Utilidades ----------
+const chipsFiltro = [
+  { id: 'todos', label: 'Activos' },
+  { id: 'critico', label: 'Stock crítico' },
+  { id: 'vencimiento', label: 'Por vencer / vencidos' },
+  { id: 'inactivos', label: 'Dados de baja' },
+]
+
 function formatear(valor) {
-  return Number(valor || 0).toFixed(2)
+  return formatearMoneda(valor)
 }
 
-function formatearFecha(fechaString) {
-  if (!fechaString) return '-'
-  const f = new Date(fechaString)
-  const dia = f.toLocaleDateString('es-PE', { day: 'numeric', month: 'short' }).replace('.', '')
-  const hora = f.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false })
-  return `${dia} · ${hora}`
+function formatearFechaHora(fechaString) {
+  return formatearFecha(fechaString)
 }
 
 function esCritico(p) {
   return Number(p.stock) <= Number(p.stock_minimo)
+}
+
+function diasHastaVencimiento(fecha) {
+  if (!fecha) return null
+  const hoy = new Date()
+  hoy.setHours(0, 0, 0, 0)
+  const [y, m, d] = String(fecha).slice(0, 10).split('-').map(Number)
+  const f = new Date(y, (m || 1) - 1, d || 1)
+  return Math.round((f - hoy) / 86400000)
+}
+
+function claseVencimiento(fecha) {
+  const dias = diasHastaVencimiento(fecha)
+  if (dias === null) return 'neutral'
+  if (dias < 0) return 'danger'
+  if (dias <= 30) return 'warn'
+  return 'neutral'
 }
 
 function obtenerNombreCategoria(id) {
@@ -334,23 +464,56 @@ function obtenerNombreCategoria(id) {
   return cat ? cat.nombre : 'Sin categoría'
 }
 
-const criticos = computed(() => productos.value.filter(esCritico).length)
+const productosActivosCount = computed(() => productos.value.filter(p => p.activo).length)
+const criticos = computed(() => productos.value.filter(p => p.activo && esCritico(p)).length)
+const porVencerCount = computed(() => productos.value.filter(p => {
+  if (!p.activo || !p.fecha_vencimiento) return false
+  const dias = diasHastaVencimiento(p.fecha_vencimiento)
+  return dias !== null && dias <= 30
+}).length)
 
-// ---------- Tabla: filtro + paginación ----------
+function seleccionarChip(id) {
+  chipActivo.value = id
+  pagina.value = 1
+}
+
 function aplicarBusqueda() {
   terminoAplicado.value = busqueda.value
   pagina.value = 1
 }
 watch(busqueda, (v) => { if (v === '') aplicarBusqueda() })
-watch(categoriaFiltro, () => { pagina.value = 1 })
+watch([categoriaFiltro, orden], () => { pagina.value = 1 })
 
 const productosFiltrados = computed(() => {
-  const t = terminoAplicado.value.toLowerCase()
-  return productos.value.filter(p => {
-    const coincideTexto = (p.nombre || '').toLowerCase().includes(t) || (p.codigo && p.codigo.toLowerCase().includes(t))
+  const t = terminoAplicado.value.trim().toLowerCase()
+  const lista = productos.value.filter(p => {
+    if (chipActivo.value === 'inactivos') {
+      if (p.activo) return false
+    } else {
+      if (!p.activo) return false
+      if (chipActivo.value === 'critico' && !esCritico(p)) return false
+      if (chipActivo.value === 'vencimiento') {
+        const d = diasHastaVencimiento(p.fecha_vencimiento)
+        if (d === null || d > 30) return false
+      }
+    }
+
+    const coincideTexto = !t ||
+      (p.nombre || '').toLowerCase().includes(t) ||
+      (p.codigo || '').toLowerCase().includes(t) ||
+      (p.codigo_barras || '').toLowerCase().includes(t)
+
     const coincideCategoria = categoriaFiltro.value === '' || p.id_categoria === categoriaFiltro.value
     return coincideTexto && coincideCategoria
   })
+
+  const copia = [...lista]
+  if (orden.value === 'stock_asc') copia.sort((a, b) => Number(a.stock) - Number(b.stock))
+  else if (orden.value === 'precio_asc') copia.sort((a, b) => Number(a.precio) - Number(b.precio))
+  else if (orden.value === 'precio_desc') copia.sort((a, b) => Number(b.precio) - Number(a.precio))
+  else copia.sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''))
+
+  return copia
 })
 
 const totalPaginas = computed(() => Math.max(1, Math.ceil(productosFiltrados.value.length / POR_PAGINA)))
@@ -359,65 +522,116 @@ const productosPagina = computed(() => {
   return productosFiltrados.value.slice(ini, ini + POR_PAGINA)
 })
 
-// ---------- Carga de datos ----------
 async function cargarDatos() {
+  cargando.value = true
   try {
-    const resCat = await api.get('/categorias')
+    const [resCat, resProd] = await Promise.all([
+      api.get('/categorias'),
+      api.get('/productos', { params: { incluir_inactivos: 1, per_page: 200 } }),
+    ])
     categorias.value = resCat.data
-    const resProd = await api.get('/productos')
     productos.value = resProd.data.data ?? resProd.data
     horaSync.value = new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false })
     if (pagina.value > totalPaginas.value) pagina.value = totalPaginas.value
   } catch (error) {
-    console.error('Error cargando inventario:', error)
+    toast.error(mensajeError(error, 'Error al cargar el inventario.'))
+  } finally {
+    cargando.value = false
   }
 }
 
-// ---------- Producto: nuevo, editar, borrar ----------
 function abrirModalNuevo() {
-  productoEditando.value = { id_categoria: '', codigo: '', codigo_barras: '', nombre: '', precio: 0, stock: 0, stock_minimo: 5 }
+  productoEditando.value = {
+    id_categoria: '',
+    codigo: '',
+    codigo_barras: '',
+    nombre: '',
+    descripcion: '',
+    precio: 0,
+    stock: 0,
+    stock_minimo: 5,
+    fecha_vencimiento: '',
+  }
   errorModal.value = ''
   modalProducto.value = true
 }
 
 function editarProducto(p) {
-  productoEditando.value = { ...p }
+  productoEditando.value = {
+    ...p,
+    codigo_barras: p.codigo_barras || '',
+    descripcion: p.descripcion || '',
+    fecha_vencimiento: p.fecha_vencimiento ? String(p.fecha_vencimiento).slice(0, 10) : '',
+  }
   errorModal.value = ''
   modalProducto.value = true
 }
 
 async function guardarProducto() {
   errorModal.value = ''
+  guardando.value = true
   try {
+    const payload = {
+      id_categoria: productoEditando.value.id_categoria,
+      codigo: productoEditando.value.codigo,
+      codigo_barras: productoEditando.value.codigo_barras || null,
+      nombre: productoEditando.value.nombre,
+      descripcion: productoEditando.value.descripcion || null,
+      precio: Number(productoEditando.value.precio),
+      stock: parseInt(productoEditando.value.stock, 10),
+      stock_minimo: parseInt(productoEditando.value.stock_minimo, 10),
+      fecha_vencimiento: productoEditando.value.fecha_vencimiento || null,
+    }
+
     if (productoEditando.value.id_producto) {
-      await api.put(`/productos/${productoEditando.value.id_producto}`, productoEditando.value)
+      await api.put(`/productos/${productoEditando.value.id_producto}`, payload)
+      toast.success('Producto actualizado correctamente.')
     } else {
-      await api.post('/productos', productoEditando.value)
+      await api.post('/productos', payload)
+      toast.success('Producto registrado en el inventario.')
     }
     modalProducto.value = false
-    cargarDatos()
+    await cargarDatos()
+    alertasStore.cargarResumen()
   } catch (e) {
-    errorModal.value = e.response?.data?.message || 'Error al guardar el producto.'
+    errorModal.value = mensajeError(e, 'Error al guardar el producto.')
+  } finally {
+    guardando.value = false
   }
 }
 
-async function borrarProducto(id, nombre) {
-  if (!id) {
-    alert('Error: El ID del producto no es válido.')
-    return
-  }
-  if (!confirm(`¿Dar de baja el producto "${nombre}"?`)) return
+function pedirBaja(p) {
+  errorModal.value = ''
+  productoBaja.value = p
+}
 
+async function confirmarBaja() {
+  guardando.value = true
+  errorModal.value = ''
   try {
-    await api.delete(`/productos/${id}`)
-    cargarDatos()
+    await api.delete(`/productos/${productoBaja.value.id_producto}`)
+    toast.success(`"${productoBaja.value.nombre}" dado de baja correctamente.`)
+    productoBaja.value = null
+    await cargarDatos()
+    alertasStore.cargarResumen()
   } catch (e) {
-    console.error('Error detallado al eliminar:', e)
-    alert(e.response?.data?.message || 'Error al eliminar el producto. Revisa la consola.')
+    errorModal.value = mensajeError(e, 'No se pudo dar de baja el producto.')
+  } finally {
+    guardando.value = false
   }
 }
 
-// ---------- Ajuste de stock ----------
+async function reactivarProducto(p) {
+  try {
+    await api.patch(`/productos/${p.id_producto}/reactivar`)
+    toast.success(`"${p.nombre}" reactivado correctamente.`)
+    await cargarDatos()
+    alertasStore.cargarResumen()
+  } catch (e) {
+    toast.error(mensajeError(e, 'No se pudo reactivar el producto.'))
+  }
+}
+
 function abrirModalMovimiento(p) {
   productoMovimiento.value = p
   movimiento.value = { tipo_movimiento: 'entrada', cantidad: 1, motivo: '' }
@@ -437,22 +651,24 @@ async function guardarMovimiento() {
     errorModal.value = 'La salida supera el stock disponible.'
     return
   }
+  guardando.value = true
   try {
-    const payload = {
+    await api.post(`/productos/${productoMovimiento.value.id_producto}/movimiento`, {
       tipo_movimiento: movimiento.value.tipo_movimiento,
-      cantidad: parseInt(movimiento.value.cantidad),
+      cantidad: parseInt(movimiento.value.cantidad, 10),
       motivo: movimiento.value.motivo,
-      id_usuario: auth.usuario?.id_usuario || auth.user?.id_usuario || 1,
-    }
-    await api.post(`/productos/${productoMovimiento.value.id_producto}/movimiento`, payload)
+    })
+    toast.success('Ajuste de stock registrado en el Kardex.')
     modalMovimiento.value = false
-    cargarDatos()
+    await cargarDatos()
+    alertasStore.cargarResumen()
   } catch (e) {
-    errorModal.value = e.response?.data?.message || e.response?.data?.error || 'Error interno del servidor.'
+    errorModal.value = mensajeError(e, 'Error al registrar el movimiento.')
+  } finally {
+    guardando.value = false
   }
 }
 
-// ---------- Historial de movimientos ----------
 function nombreMovimiento(h) {
   return h.producto?.nombre || h.nombre_referencia || 'Producto eliminado'
 }
@@ -464,9 +680,8 @@ function etiquetaTipo(tipo) {
 
 function claseTipoMovimiento(tipo) {
   const t = (tipo || '').toLowerCase()
-  if (t === 'entrada' || t === 'creacion' || t === 'creación') return 'info'
+  if (t === 'entrada') return 'info'
   if (t === 'salida') return 'warn'
-  if (t === 'eliminacion' || t === 'eliminación') return 'danger'
   return 'neutral'
 }
 
@@ -487,7 +702,8 @@ const productosEnHistorial = computed(() => {
 const historialFiltrado = computed(() => {
   return historial.value.filter(h => {
     if (histProducto.value && nombreMovimiento(h) !== histProducto.value) return false
-    const dia = String(h.created_at || '').slice(0, 10)
+    if (histTipo.value && (h.tipo_movimiento || '').toLowerCase() !== histTipo.value) return false
+    const dia = String(h.fecha || h.created_at || '').slice(0, 10)
     if (histDesde.value && dia && dia < histDesde.value) return false
     if (histHasta.value && dia && dia > histHasta.value) return false
     return true
@@ -496,15 +712,51 @@ const historialFiltrado = computed(() => {
 
 async function abrirReporte() {
   try {
-    const { data } = await api.get('/movimientos')
+    const { data } = await api.get('/movimientos', { params: { per_page: 200 } })
     historial.value = data.data || data
     histProducto.value = ''
+    histTipo.value = ''
     histDesde.value = ''
     histHasta.value = ''
     modalReporte.value = true
   } catch (error) {
-    console.error('Error al cargar historial:', error)
-    alert("No se pudo cargar el historial. Asegúrate de que el endpoint '/movimientos' exista en tu backend de Laravel.")
+    toast.error(mensajeError(error, 'No se pudo cargar el historial de movimientos.'))
+  }
+}
+
+async function exportarKardexCsv() {
+  try {
+    const response = await api.get('/movimientos/exportar', {
+      params: {
+        tipo_movimiento: histTipo.value || undefined,
+        fecha_inicio: histDesde.value || undefined,
+        fecha_fin: histHasta.value || undefined,
+      },
+      responseType: 'blob',
+    })
+    descargarBlob(response, 'kardex_movimientos.csv')
+    toast.success('Kardex exportado correctamente.')
+  } catch (e) {
+    toast.error(mensajeError(e, 'No se pudo exportar el Kardex.'))
+  }
+}
+
+async function exportarInventarioPdf() {
+  exportandoPdf.value = true
+  try {
+    const response = await api.get('/reportes/inventario/exportar/pdf', {
+      params: {
+        id_categoria: categoriaFiltro.value || undefined,
+        estado_stock: chipActivo.value === 'critico' ? 'critico' : undefined,
+      },
+      responseType: 'blob',
+    })
+    descargarBlob(response, 'inventario_valorizado.pdf', 'application/pdf')
+    toast.success('Inventario valorizado en PDF descargado.')
+  } catch (e) {
+    toast.error(mensajeError(e, 'No se pudo generar el PDF de inventario.'))
+  } finally {
+    exportandoPdf.value = false
   }
 }
 

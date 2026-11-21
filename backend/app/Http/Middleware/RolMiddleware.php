@@ -17,13 +17,19 @@ class RolMiddleware
 
         if (!$usuario) {
             return response()->json([
-                'message' => 'No autenticado.'
+                'message' => 'No autenticado.',
             ], 401);
         }
 
-        if (!in_array($usuario->rol, $roles)) {
+        if (!$usuario->activo) {
             return response()->json([
-                'message' => 'No tienes permisos para realizar esta acción.'
+                'message' => 'Tu cuenta ha sido deshabilitada. Contacte al administrador.',
+            ], 403);
+        }
+
+        if (!in_array($usuario->rol, $roles, true)) {
+            return response()->json([
+                'message' => 'No tienes permisos para realizar esta acción.',
             ], 403);
         }
 

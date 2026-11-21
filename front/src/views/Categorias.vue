@@ -32,7 +32,7 @@
             <tr>
               <th>Categoría</th>
               <th>Descripción</th>
-              <th v-if="conteoDisponible" class="num">Productos</th>
+              <th class="num">Productos activos</th>
               <th>Acciones</th>
             </tr>
           </thead>
@@ -40,7 +40,7 @@
             <tr v-for="c in paginaItems" :key="c.id_categoria">
               <td class="ad-strong">{{ c.nombre }}</td>
               <td>{{ c.descripcion || '-' }}</td>
-              <td v-if="conteoDisponible" class="num">{{ conteo[c.id_categoria] || 0 }}</td>
+              <td class="num ad-num">{{ c.productos_count ?? 0 }}</td>
               <td style="white-space: nowrap">
                 <button class="ad-link ok" @click="abrirEditar(c)">Editar</button>
                 <button v-if="auth.esAdministrador" class="ad-link danger" @click="pedirEliminar(c)">Eliminar</button>
@@ -55,7 +55,7 @@
         <span>Mostrando {{ paginaItems.length }} de {{ filtradas.length }} categorías</span>
         <div class="ad-pager">
           <button class="ad-btn ad-btn-outline ad-btn-sm" :disabled="pagina <= 1" @click="pagina--">Anterior</button>
-          <span class="cur">{{ pagina }}</span>
+          <span class="cur">{{ pagina }} / {{ totalPaginas }}</span>
           <button class="ad-btn ad-btn-outline ad-btn-sm" :disabled="pagina >= totalPaginas" @click="pagina++">Siguiente</button>
         </div>
       </div>
@@ -113,7 +113,7 @@
           <span></span>
           <div class="btns">
             <button class="ad-btn ad-btn-outline" @click="aEliminar = null">Cancelar</button>
-            <button class="ad-btn ad-btn-primary" style="background: var(--ad-danger)" :disabled="guardando" @click="eliminar">Eliminar</button>
+            <button class="ad-btn ad-btn-danger" :disabled="guardando" @click="eliminar">Eliminar</button>
           </div>
         </div>
       </div>
@@ -126,19 +126,19 @@ import { ref, computed, watch, onMounted } from 'vue'
 import api from '../services/api'
 import { mensajeError } from '../services/errores'
 import { useAuthStore } from '../stores/auth'
+import { useToastStore } from '../stores/toast'
 import Icon from '../components/Icon.vue'
 
 const auth = useAuthStore()
+const toast = useToastStore()
 
 const categorias = ref([])
-const conteo = ref({})
-const conteoDisponible = ref(false)
 const cargando = ref(true)
 const errorCarga = ref(false)
 
 const busqueda = ref('')
 const pagina = ref(1)
-const POR_PAGINA = 8
+const POR_PAGINA = 10
 
 const modal = ref(false)
 const editandoId = ref(null)
@@ -168,25 +168,10 @@ async function cargar() {
     errorCarga.value = false
     if (pagina.value > totalPaginas.value) pagina.value = totalPaginas.value
   } catch (e) {
-    console.error('Error cargando categorías:', e)
     errorCarga.value = true
+    toast.error(mensajeError(e, 'No se pudo cargar las categorías.'))
   } finally {
     cargando.value = false
-  }
-  cargarConteo()
-}
-
-// Cuenta de productos por categoría (si el listado de productos no responde, la columna se oculta)
-async function cargarConteo() {
-  try {
-    const { data } = await api.get('/productos')
-    const lista = Array.isArray(data) ? data : (data.data || [])
-    const mapa = {}
-    for (const p of lista) mapa[p.id_categoria] = (mapa[p.id_categoria] || 0) + 1
-    conteo.value = mapa
-    conteoDisponible.value = true
-  } catch (e) {
-    conteoDisponible.value = false
   }
 }
 
@@ -211,8 +196,10 @@ async function guardar() {
     const datos = { nombre: form.value.nombre, descripcion: form.value.descripcion || null }
     if (editandoId.value) {
       await api.put(`/categorias/${editandoId.value}`, datos)
+      toast.success('Categoría actualizada correctamente.')
     } else {
       await api.post('/categorias', datos)
+      toast.success('Categoría creada correctamente.')
     }
     modal.value = false
     await cargar()
@@ -233,12 +220,11 @@ async function eliminar() {
   errorModal.value = ''
   try {
     await api.delete(`/categorias/${aEliminar.value.id_categoria}`)
+    toast.success(`Categoría "${aEliminar.value.nombre}" eliminada.`)
     aEliminar.value = null
     await cargar()
   } catch (e) {
-    errorModal.value = e?.response?.status >= 500
-      ? 'No se pudo eliminar. Es probable que la categoría tenga productos asociados.'
-      : mensajeError(e, 'No se pudo eliminar la categoría.')
+    errorModal.value = mensajeError(e, 'No se pudo eliminar la categoría.')
   } finally {
     guardando.value = false
   }

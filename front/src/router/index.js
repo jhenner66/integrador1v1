@@ -1,66 +1,103 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 
+function rutaInicioPorRol(rol) {
+  const r = String(rol || '').toLowerCase()
+  if (r === 'vendedor') return { name: 'ventas' }
+  if (r === 'almacen') return { name: 'inventario' }
+  if (r === 'cliente') return { name: 'catalogo' }
+  return { name: 'dashboard' }
+}
+
 const routes = [
+  {
+    path: '/',
+    name: 'inicio',
+    meta: { title: 'Inicio' },
+    component: () => import('../views/Login.vue'),
+  },
   {
     path: '/login',
     name: 'login',
     component: () => import('../views/Login.vue'),
-    meta: { public: true },
+    meta: { public: true, title: 'Iniciar sesión' },
   },
   {
     path: '/dashboard',
     name: 'dashboard',
     component: () => import('../views/Dashboard.vue'),
-    meta: { roles: ['administrador'] },
+    meta: { roles: ['administrador'], title: 'Panel principal' },
   },
   {
     path: '/inventario',
     name: 'inventario',
     component: () => import('../views/Inventario.vue'),
-    meta: { roles: ['administrador', 'almacen'] },
+    meta: { roles: ['administrador', 'almacen'], title: 'Inventario' },
   },
   {
     path: '/pedidos',
     name: 'pedidos',
     component: () => import('../views/Pedidos.vue'),
-    meta: { roles: ['administrador', 'almacen'] },
+    meta: { roles: ['administrador', 'almacen'], title: 'Pedidos' },
   },
   {
     path: '/ventas',
     name: 'ventas',
     component: () => import('../views/Ventas.vue'),
-    meta: { roles: ['administrador', 'vendedor'] },
+    meta: { roles: ['administrador', 'vendedor'], title: 'Ventas y POS' },
+  },
+  {
+    path: '/reportes',
+    name: 'reportes',
+    component: () => import('../views/Reportes.vue'),
+    meta: { roles: ['administrador', 'almacen', 'vendedor'], title: 'Centro de Reportes' },
   },
   {
     path: '/alertas',
     name: 'alertas',
     component: () => import('../views/Alertas.vue'),
-    meta: { roles: ['administrador'] },
+    meta: { roles: ['administrador', 'almacen'], title: 'Alertas y vencimientos' },
   },
   {
     path: '/usuarios',
     name: 'usuarios',
     component: () => import('../views/Usuarios.vue'),
-    meta: { roles: ['administrador'] },
+    meta: { roles: ['administrador'], title: 'Usuarios y roles' },
+  },
+  {
+    path: '/auditoria',
+    name: 'auditoria',
+    component: () => import('../views/Auditoria.vue'),
+    meta: { roles: ['administrador'], title: 'Auditoría del sistema' },
   },
   {
     path: '/proveedores',
     name: 'proveedores',
     component: () => import('../views/Proveedores.vue'),
-    meta: { roles: ['administrador', 'almacen'] },
+    meta: { roles: ['administrador', 'almacen'], title: 'Proveedores' },
   },
   {
     path: '/categorias',
     name: 'categorias',
     component: () => import('../views/Categorias.vue'),
-    meta: { roles: ['administrador', 'almacen'] },
+    meta: { roles: ['administrador', 'almacen'], title: 'Categorías' },
   },
   {
     path: '/catalogo',
     name: 'catalogo',
     component: () => import('../views/Catalogo.vue'),
-    meta: { roles: ['administrador', 'cliente'] },
+    meta: { roles: ['administrador', 'cliente'], title: 'Tienda en línea' },
+  },
+  {
+    path: '/mis-compras',
+    alias: ['/mis-pedidos'],
+    name: 'mis-compras',
+    component: () => import('../views/MisCompras.vue'),
+    meta: { roles: ['cliente', 'administrador'], title: 'Mis pedidos' },
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/',
   },
 ]
 
@@ -72,6 +109,17 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
 
+  if (auth.token && (!auth.hidratado || !auth.usuario)) {
+    await auth.hidratarSesion()
+  }
+
+  if (to.name === 'login' || to.name === 'inicio' || to.path === '/login') {
+    if (auth.estaAutenticado) {
+      return rutaInicioPorRol(auth.usuario?.rol)
+    }
+    return true
+  }
+
   if (to.meta.public) {
     return true
   }
@@ -80,32 +128,24 @@ router.beforeEach(async (to) => {
     return { name: 'login' }
   }
 
-  if (auth.estaAutenticado && (!auth.usuario && !auth.user)) {
-    return true
-  }
-
-  if (to.name === 'login' && auth.estaAutenticado) {
-    const rol = (auth.usuario?.rol || auth.user?.rol || '').toLowerCase()
-    if (rol === 'vendedor') return { name: 'ventas' }
-    if (rol === 'almacen') return { name: 'inventario' }
-    if (rol === 'cliente') return { name: 'catalogo' }
-    return { name: 'dashboard' }
+  if (to.path === '/') {
+    return rutaInicioPorRol(auth.usuario?.rol)
   }
 
   const rolesPermitidos = to.meta.roles
-  if (rolesPermitidos && auth.estaAutenticado) {
-    const rolUsuario = (auth.usuario?.rol || auth.user?.rol || '').toLowerCase()
-    
-    if (!rolUsuario) return true
-
-    if (!rolesPermitidos.includes(rolUsuario)) {
-      if (rolUsuario === 'vendedor') return { name: 'ventas' }
-      if (rolUsuario === 'almacen') return { name: 'inventario' }
-      if (rolUsuario === 'cliente') return { name: 'catalogo' }
-      return { name: 'dashboard' }
+  if (rolesPermitidos) {
+    const rolUsuario = String(auth.usuario?.rol || '').toLowerCase()
+    if (!rolUsuario || !rolesPermitidos.includes(rolUsuario)) {
+      return rutaInicioPorRol(rolUsuario)
     }
   }
+
+  return true
 })
 
-// ¡ESTA LNEA ES LA QUE FALTABA Y CAUSABA EL ERROR!
+router.afterEach((to) => {
+  const titulo = to.meta?.title
+  document.title = titulo ? `${titulo} · D' Todo Minimarket` : "D' Todo Minimarket"
+})
+
 export default router

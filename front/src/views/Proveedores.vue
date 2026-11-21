@@ -35,6 +35,7 @@
               <th>Teléfono</th>
               <th>Correo</th>
               <th>Dirección</th>
+              <th class="num">Pedidos</th>
               <th>Acciones</th>
             </tr>
           </thead>
@@ -45,6 +46,7 @@
               <td>{{ p.telefono || '-' }}</td>
               <td>{{ p.email || '-' }}</td>
               <td>{{ p.direccion || '-' }}</td>
+              <td class="num ad-num">{{ p.pedidos_count ?? 0 }}</td>
               <td style="white-space: nowrap">
                 <button class="ad-link ok" @click="abrirEditar(p)">Editar</button>
                 <button v-if="auth.esAdministrador" class="ad-link danger" @click="pedirEliminar(p)">Eliminar</button>
@@ -59,7 +61,7 @@
         <span>Mostrando {{ paginaItems.length }} de {{ filtrados.length }} proveedores</span>
         <div class="ad-pager">
           <button class="ad-btn ad-btn-outline ad-btn-sm" :disabled="pagina <= 1" @click="pagina--">Anterior</button>
-          <span class="cur">{{ pagina }}</span>
+          <span class="cur">{{ pagina }} / {{ totalPaginas }}</span>
           <button class="ad-btn ad-btn-outline ad-btn-sm" :disabled="pagina >= totalPaginas" @click="pagina++">Siguiente</button>
         </div>
       </div>
@@ -132,7 +134,7 @@
           <span></span>
           <div class="btns">
             <button class="ad-btn ad-btn-outline" @click="aEliminar = null">Cancelar</button>
-            <button class="ad-btn ad-btn-primary" style="background: var(--ad-danger)" :disabled="guardando" @click="eliminar">Eliminar</button>
+            <button class="ad-btn ad-btn-danger" :disabled="guardando" @click="eliminar">Eliminar</button>
           </div>
         </div>
       </div>
@@ -145,9 +147,11 @@ import { ref, computed, watch, onMounted } from 'vue'
 import api from '../services/api'
 import { mensajeError } from '../services/errores'
 import { useAuthStore } from '../stores/auth'
+import { useToastStore } from '../stores/toast'
 import Icon from '../components/Icon.vue'
 
 const auth = useAuthStore()
+const toast = useToastStore()
 
 const proveedores = ref([])
 const cargando = ref(true)
@@ -155,7 +159,7 @@ const errorCarga = ref(false)
 
 const busqueda = ref('')
 const pagina = ref(1)
-const POR_PAGINA = 8
+const POR_PAGINA = 10
 
 const modal = ref(false)
 const editandoId = ref(null)
@@ -191,8 +195,8 @@ async function cargar() {
     errorCarga.value = false
     if (pagina.value > totalPaginas.value) pagina.value = totalPaginas.value
   } catch (e) {
-    console.error('Error cargando proveedores:', e)
     errorCarga.value = true
+    toast.error(mensajeError(e, 'No se pudo cargar los proveedores.'))
   } finally {
     cargando.value = false
   }
@@ -222,13 +226,14 @@ async function guardar() {
   errorModal.value = ''
   guardando.value = true
   try {
-    // Los campos vacíos se envían como null para que pasen la validación "nullable"
     const datos = {}
     for (const [k, v] of Object.entries(form.value)) datos[k] = v === '' ? null : v
     if (editandoId.value) {
       await api.put(`/proveedores/${editandoId.value}`, datos)
+      toast.success('Proveedor actualizado correctamente.')
     } else {
       await api.post('/proveedores', datos)
+      toast.success('Proveedor creado correctamente.')
     }
     modal.value = false
     await cargar()
@@ -249,12 +254,11 @@ async function eliminar() {
   errorModal.value = ''
   try {
     await api.delete(`/proveedores/${aEliminar.value.id_proveedor}`)
+    toast.success(`Proveedor "${aEliminar.value.nombre}" eliminado.`)
     aEliminar.value = null
     await cargar()
   } catch (e) {
-    errorModal.value = e?.response?.status >= 500
-      ? 'No se pudo eliminar. Es probable que el proveedor tenga pedidos registrados.'
-      : mensajeError(e, 'No se pudo eliminar el proveedor.')
+    errorModal.value = mensajeError(e, 'No se pudo eliminar el proveedor.')
   } finally {
     guardando.value = false
   }
