@@ -31,6 +31,8 @@ Route::get('/health', function () {
     ]);
 });
 
+Route::get('/seguridad/captcha', [AuthController::class, 'generarCaptcha'])->middleware('throttle:60,1');
+Route::post('/seguridad/desbloquear-cuenta', [AuthController::class, 'desbloquearRestablecerCuenta'])->middleware('throttle:auth-register');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
 Route::post('/login-cliente', [AuthController::class, 'loginCliente'])->middleware('throttle:auth-login');
 Route::post('/registro-cliente', [AuthController::class, 'registroCliente'])->middleware('throttle:auth-register');

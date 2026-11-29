@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Usuario;
 use App\Services\AuditLogger;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -13,8 +15,45 @@ use Illuminate\Validation\Rule;
 
 class AuthController extends Controller
 {
+    private const MAX_INTENTOS_FALLIDOS = 3;
+    private const SEGUNDOS_BLOQUEO_CUENTA = 60;
+
+    public function generarCaptcha()
+    {
+        $alfabeto = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        $codigo = '';
+        for ($i = 0; $i < 5; $i++) {
+            $codigo .= $alfabeto[random_int(0, strlen($alfabeto) - 1)];
+        }
+
+        $payload = [
+            'code' => $codigo,
+            'exp' => now()->addMinutes(5)->timestamp,
+            'nonce' => Str::random(16),
+        ];
+
+        $token = Crypt::encryptString(json_encode($payload));
+        $svg = $this->construirSvgCaptcha($codigo);
+
+        return response()->json([
+            'captcha_svg' => 'data:image/svg+xml;charset=utf-8,'.rawurlencode($svg),
+            'captcha_token' => $token,
+        ]);
+    }
+
     public function login(Request $request)
     {
+        // 1. Validar código de verificación visual (si fue enviado por el portal) antes de tocar BD
+        if ($request->has('captcha_token') || $request->has('captcha_codigo')) {
+            if (!$this->validarCaptcha($request->input('captcha_token'), $request->input('captcha_codigo'))) {
+                return response()->json([
+                    'code' => 'CAPTCHA_INVALIDO',
+                    'title' => 'Código incorrecto',
+                    'message' => 'El código de verificación no coincide. Por favor recargue e intente nuevamente.',
+                ], 422);
+            }
+        }
+
         $validator = Validator::make($request->all(), [
             'email' => 'required|email',
             'password' => 'required|string',
@@ -25,7 +64,25 @@ class AuthController extends Controller
             return response()->json(['errors' => $validator->errors()], 422);
         }
 
-        $usuario = Usuario::where('email', $request->email)->first();
+        $emailNormalizado = strtolower(trim((string) $request->email));
+        $emailKey = md5($emailNormalizado);
+
+        // 2. Verificar si existe bloqueo temporal activo (60s) para este correo
+        $bloqueoHasta = (int) Cache::get("auth_lockout_{$emailKey}", 0);
+        if ($bloqueoHasta > now()->timestamp) {
+            $restantes = max(1, $bloqueoHasta - now()->timestamp);
+
+            return response()->json([
+                'code' => 'CUENTA_BLOQUEADA',
+                'title' => 'Cuenta bloqueada temporalmente por seguridad',
+                'bloqueado' => true,
+                'intentos_fallidos' => self::MAX_INTENTOS_FALLIDOS,
+                'segundos_restantes' => $restantes,
+                'message' => "Ha alcanzado el límite de 3 intentos fallidos. Por motivos de seguridad, la cuenta ha sido bloqueada durante {$restantes} segundos.",
+            ], 429);
+        }
+
+        $usuario = Usuario::where('email', $emailNormalizado)->first();
 
         if ($usuario && $usuario->rol === 'cliente') {
             return response()->json([
@@ -33,7 +90,61 @@ class AuthController extends Controller
             ], 403);
         }
 
-        if (!$usuario || !Hash::check($request->password, $usuario->password)) {
+        $credencialesValidas = $usuario && Hash::check($request->password, $usuario->password);
+        $rolCoincide = !$request->filled('rol') || ($usuario && $usuario->rol === $request->rol);
+
+        if (!$credencialesValidas || !$rolCoincide) {
+            $aplicarControlIntentos = ($usuario !== null) || $request->filled('rol') || $request->has('captcha_token');
+
+            if ($aplicarControlIntentos) {
+                $intentos = (int) Cache::get("auth_attempts_{$emailKey}", 0) + 1;
+
+                if ($intentos >= self::MAX_INTENTOS_FALLIDOS) {
+                    $hasta = now()->addSeconds(self::SEGUNDOS_BLOQUEO_CUENTA)->timestamp;
+                    Cache::put("auth_lockout_{$emailKey}", $hasta, self::SEGUNDOS_BLOQUEO_CUENTA);
+                    Cache::forget("auth_attempts_{$emailKey}");
+
+                    if ($usuario) {
+                        AuditLogger::log(
+                            $usuario->id_usuario,
+                            'Bloqueo temporal de cuenta',
+                            'Cuenta bloqueada por '.self::SEGUNDOS_BLOQUEO_CUENTA.'s tras 3 intentos fallidos desde '.$request->ip()
+                        );
+                    }
+
+                    return response()->json([
+                        'code' => 'CUENTA_BLOQUEADA',
+                        'title' => 'Cuenta bloqueada temporalmente por seguridad',
+                        'bloqueado' => true,
+                        'intentos_fallidos' => self::MAX_INTENTOS_FALLIDOS,
+                        'segundos_restantes' => self::SEGUNDOS_BLOQUEO_CUENTA,
+                        'message' => 'Ha alcanzado el límite de 3 intentos fallidos. Por motivos de seguridad, la cuenta ha sido bloqueada durante 60 segundos.',
+                    ], 429);
+                }
+
+                Cache::put("auth_attempts_{$emailKey}", $intentos, now()->addMinutes(10));
+
+                if ($usuario) {
+                    AuditLogger::log(
+                        $usuario->id_usuario,
+                        'Intento fallido de acceso',
+                        "Intento fallido ({$intentos}/".self::MAX_INTENTOS_FALLIDOS.') desde '.$request->ip()
+                    );
+                }
+
+                $mensaje = !$credencialesValidas
+                    ? 'Acceso denegado: Credenciales incorrectas. Verifique su correo y contraseña.'
+                    : 'Acceso denegado: El rol seleccionado no corresponde al correo ingresado.';
+
+                return response()->json([
+                    'code' => 'CREDENCIALES_INVALIDAS',
+                    'title' => 'Acceso denegado',
+                    'intentos_fallidos' => $intentos,
+                    'intentos_restantes' => self::MAX_INTENTOS_FALLIDOS - $intentos,
+                    'message' => $mensaje,
+                ], 401);
+            }
+
             return response()->json(['message' => 'Credenciales incorrectas.'], 401);
         }
 
@@ -41,17 +152,79 @@ class AuthController extends Controller
             return response()->json(['message' => 'Usuario deshabilitado. Contacte al administrador.'], 403);
         }
 
-        if ($request->filled('rol') && $usuario->rol !== $request->rol) {
-            return response()->json(['message' => 'El rol seleccionado no coincide con el usuario.'], 422);
-        }
+        Cache::forget("auth_attempts_{$emailKey}");
+        Cache::forget("auth_lockout_{$emailKey}");
 
         $token = $usuario->createToken('dtodo-token')->plainTextToken;
 
-        AuditLogger::log($usuario->id_usuario, 'Inicio de sesión', 'Login exitoso desde '.$request->ip());
+        AuditLogger::log($usuario->id_usuario, 'Inicio de sesión', 'Login exitoso ('.$usuario->rol.') desde '.$request->ip());
 
         return response()->json([
             'token' => $token,
             'usuario' => $usuario,
+        ]);
+    }
+
+    public function desbloquearRestablecerCuenta(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'email' => 'required|email|max:150',
+            'codigo_seguridad' => 'required|string|max:50',
+            'password' => ['required', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[A-Za-z])(?=.*\d).+$/'],
+        ], [
+            'password.min' => 'La nueva contraseña debe tener al menos 8 caracteres.',
+            'password.regex' => 'La nueva contraseña debe incluir al menos una letra y un número.',
+            'password.confirmed' => 'La confirmación de la nueva contraseña no coincide.',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $codigoEsperado = (string) config('services.seguridad.codigo_recuperacion', 'DTODO-2026');
+        if (!hash_equals($codigoEsperado, trim((string) $request->codigo_seguridad))) {
+            return response()->json([
+                'code' => 'CODIGO_SEGURIDAD_INVALIDO',
+                'message' => 'El código de seguridad de tienda es incorrecto.',
+            ], 403);
+        }
+
+        $emailNormalizado = strtolower(trim((string) $request->email));
+        $usuario = Usuario::where('email', $emailNormalizado)->first();
+
+        if (!$usuario || $usuario->rol === 'cliente') {
+            return response()->json([
+                'message' => 'No se encontró una cuenta de personal registrada con ese correo electrónico.',
+            ], 404);
+        }
+
+        if (!$usuario->activo) {
+            return response()->json([
+                'message' => 'Esta cuenta se encuentra deshabilitada administrativamente.',
+            ], 403);
+        }
+
+        $usuario->update([
+            'password' => Hash::make($request->password),
+        ]);
+
+        $usuario->tokens()->delete();
+
+        $emailKey = md5($emailNormalizado);
+        Cache::forget("auth_attempts_{$emailKey}");
+        Cache::forget("auth_lockout_{$emailKey}");
+
+        AuditLogger::log(
+            $usuario->id_usuario,
+            'Restablecimiento y desbloqueo',
+            'Contraseña restablecida y bloqueos temporales anulados desde '.$request->ip()
+        );
+
+        return response()->json([
+            'message' => 'Contraseña restablecida y bloqueos temporales anulados correctamente. Ya puede iniciar sesión.',
         ]);
     }
 
@@ -217,5 +390,63 @@ class AuthController extends Controller
             'token' => $token,
             'usuario' => $user,
         ], 201);
+    }
+
+    private function validarCaptcha(?string $token, ?string $codigoIngresado): bool
+    {
+        if (!filled($token) || !filled($codigoIngresado)) {
+            return false;
+        }
+
+        try {
+            $json = Crypt::decryptString((string) $token);
+            $payload = json_decode($json, true);
+            if (!is_array($payload) || empty($payload['code']) || empty($payload['exp']) || empty($payload['nonce'])) {
+                return false;
+            }
+
+            if ((int) $payload['exp'] < now()->timestamp) {
+                return false;
+            }
+
+            // Evita reutilización del mismo token (anti-replay)
+            $nonceKey = 'captcha_nonce_'.md5((string) $payload['nonce']);
+            if (!Cache::add($nonceKey, 1, now()->addMinutes(6))) {
+                return false;
+            }
+
+            $normalizado = strtoupper(preg_replace('/\s+/', '', (string) $codigoIngresado));
+
+            return hash_equals((string) $payload['code'], $normalizado);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function construirSvgCaptcha(string $codigo): string
+    {
+        $charsSvg = '';
+        $letras = str_split($codigo);
+        foreach ($letras as $i => $ch) {
+            $x = 24 + ($i * 28);
+            $y = 30 + (($i % 2 === 0) ? -2 : 3);
+            $rot = ($i % 2 === 0) ? -6 : 6;
+            $charsSvg .= sprintf(
+                '<text x="%d" y="%d" fill="#ffffff" font-family="Courier New, monospace" font-size="21" font-weight="bold" transform="rotate(%d %d %d)">%s</text>',
+                $x,
+                $y,
+                $rot,
+                $x,
+                $y,
+                htmlspecialchars($ch, ENT_QUOTES, 'UTF-8')
+            );
+        }
+
+        return '<svg xmlns="http://www.w3.org/2000/svg" width="168" height="44" viewBox="0 0 168 44">'
+            .'<rect width="168" height="44" rx="8" fill="#1b4d35"/>'
+            .'<path d="M8 12 Q 55 34 160 14" stroke="#3a7a59" stroke-width="1.4" fill="none" opacity="0.65"/>'
+            .'<path d="M12 34 Q 88 8 156 32" stroke="#68a885" stroke-width="1.1" fill="none" opacity="0.5"/>'
+            .$charsSvg
+            .'</svg>';
     }
 }

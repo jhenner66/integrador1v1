@@ -39,4 +39,8 @@ return [
         'token' => env('PERU_API_TOKEN'),
     ],
 
+    'seguridad' => [
+        'codigo_recuperacion' => env('ADMIN_RECOVERY_CODE', 'DTODO-2026'),
+    ],
+
 ];
