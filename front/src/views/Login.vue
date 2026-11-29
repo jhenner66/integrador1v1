@@ -537,6 +537,9 @@ const cargarCaptcha = async () => {
     captchaSvg.value = data.captcha_svg || ''
     captchaToken.value = data.captcha_token || ''
     formulario.value.captcha_codigo = ''
+    if (errorMsg.value.includes('código de verificación')) {
+      errorMsg.value = ''
+    }
   } catch {
     errorMsg.value = 'No se pudo cargar el código de verificación. Recargue la página.'
   } finally {

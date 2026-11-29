@@ -7,7 +7,6 @@ use App\Models\Usuario;
 use App\Services\AuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -26,13 +25,7 @@ class AuthController extends Controller
             $codigo .= $alfabeto[random_int(0, strlen($alfabeto) - 1)];
         }
 
-        $payload = [
-            'code' => $codigo,
-            'exp' => now()->addMinutes(5)->timestamp,
-            'nonce' => Str::random(16),
-        ];
-
-        $token = Crypt::encryptString(json_encode($payload));
+        $token = self::firmarTokenCaptcha($codigo, now()->addMinutes(5)->timestamp, Str::random(16));
         $svg = $this->construirSvgCaptcha($codigo);
 
         return response()->json([
@@ -392,6 +385,83 @@ class AuthController extends Controller
         ], 201);
     }
 
+    public static function firmarTokenCaptcha(string $codigo, int $exp, string $nonce): string
+    {
+        $secreto = self::obtenerSecretoCaptcha();
+        $keystream = hash_hmac('sha256', "{$nonce}|{$exp}", $secreto, true);
+        $cifrado = $codigo ^ substr($keystream, 0, strlen($codigo));
+
+        $body = rtrim(strtr(base64_encode((string) json_encode([
+            'c' => base64_encode($cifrado),
+            'e' => $exp,
+            'n' => $nonce,
+        ])), '+/', '-_'), '=');
+
+        $firma = hash_hmac('sha256', $body, $secreto);
+
+        return "{$body}.{$firma}";
+    }
+
+    public static function decodificarTokenCaptcha(string $token): ?array
+    {
+        $partes = explode('.', $token, 2);
+        if (count($partes) !== 2) {
+            return null;
+        }
+
+        [$body, $firma] = $partes;
+        $secreto = self::obtenerSecretoCaptcha();
+        $firmaEsperada = hash_hmac('sha256', $body, $secreto);
+
+        if (!hash_equals($firmaEsperada, $firma)) {
+            return null;
+        }
+
+        $json = base64_decode(strtr($body, '-_', '+/'), true);
+        if ($json === false) {
+            return null;
+        }
+
+        $payload = json_decode($json, true);
+        if (!is_array($payload) || empty($payload['c']) || empty($payload['e']) || empty($payload['n'])) {
+            return null;
+        }
+
+        $cifrado = base64_decode((string) $payload['c'], true);
+        if ($cifrado === false || $cifrado === '') {
+            return null;
+        }
+
+        $exp = (int) $payload['e'];
+        $nonce = (string) $payload['n'];
+        $keystream = hash_hmac('sha256', "{$nonce}|{$exp}", $secreto, true);
+        $codigo = $cifrado ^ substr($keystream, 0, strlen($cifrado));
+
+        return [
+            'code' => $codigo,
+            'exp' => $exp,
+            'nonce' => $nonce,
+        ];
+    }
+
+    private static function obtenerSecretoCaptcha(): string
+    {
+        $appKey = (string) config('app.key', '');
+        if ($appKey !== '') {
+            return hash('sha256', $appKey.'|dtodo-captcha');
+        }
+
+        return hash(
+            'sha256',
+            'dtodo-captcha-fallback|'
+            .config('database.connections.mysql.host', '')
+            .'|'
+            .config('database.connections.mysql.username', '')
+            .'|'
+            .config('database.connections.mysql.password', 'dtodo-2026')
+        );
+    }
+
     private function validarCaptcha(?string $token, ?string $codigoIngresado): bool
     {
         if (!filled($token) || !filled($codigoIngresado)) {
@@ -399,13 +469,8 @@ class AuthController extends Controller
         }
 
         try {
-            $json = Crypt::decryptString((string) $token);
-            $payload = json_decode($json, true);
-            if (!is_array($payload) || empty($payload['code']) || empty($payload['exp']) || empty($payload['nonce'])) {
-                return false;
-            }
-
-            if ((int) $payload['exp'] < now()->timestamp) {
+            $payload = self::decodificarTokenCaptcha((string) $token);
+            if (!$payload || (int) $payload['exp'] < now()->timestamp) {
                 return false;
             }
 

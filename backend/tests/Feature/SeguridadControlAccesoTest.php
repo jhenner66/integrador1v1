@@ -2,10 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\AuthController;
 use App\Models\HistorialUsuario;
 use App\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -34,7 +34,7 @@ class SeguridadControlAccesoTest extends TestCase
         $res->assertStatus(200)->assertJsonStructure(['captcha_svg', 'captcha_token']);
 
         $token = (string) $res->json('captcha_token');
-        $payload = json_decode(Crypt::decryptString($token), true);
+        $payload = AuthController::decodificarTokenCaptcha($token);
 
         return [
             'token' => $token,
