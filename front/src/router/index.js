@@ -65,12 +65,6 @@ const routes = [
     meta: { roles: ['administrador'], title: 'Usuarios y roles' },
   },
   {
-    path: '/auditoria',
-    name: 'auditoria',
-    component: () => import('../views/Auditoria.vue'),
-    meta: { roles: ['administrador'], title: 'Auditoría del sistema' },
-  },
-  {
     path: '/proveedores',
     name: 'proveedores',
     component: () => import('../views/Proveedores.vue'),

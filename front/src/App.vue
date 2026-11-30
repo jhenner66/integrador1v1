@@ -369,7 +369,6 @@ const menuGestion = computed(() => {
   const items = []
   if (auth.esAdministrador) {
     items.push({ to: '/usuarios', label: 'Usuarios', icon: 'users' })
-    items.push({ to: '/auditoria', label: 'Auditoría', icon: 'activity' })
   }
   if (auth.esAdministrador || auth.esAlmacen) {
     items.push({ to: '/proveedores', label: 'Proveedores', icon: 'building' })
@@ -399,7 +398,6 @@ const titulos = {
   catalogo: 'Catálogo',
   'mis-compras': 'Mis compras',
   usuarios: 'Usuarios y roles',
-  auditoria: 'Auditoría del sistema',
   proveedores: 'Proveedores',
   categorias: 'Categorías',
 }
