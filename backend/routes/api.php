@@ -46,6 +46,7 @@ Route::middleware(['auth:sanctum', 'activo', 'throttle:api'])->group(function ()
 
     // Sesión y perfil propio
     Route::post('/logout', [AuthController::class, 'logout']);
+    Route::post('/sesion/renovar', [AuthController::class, 'renovarSesion']);
     Route::get('/me', [AuthController::class, 'me']);
     Route::put('/me', [AuthController::class, 'actualizarPerfil']);
     Route::put('/me/password', [AuthController::class, 'cambiarPassword']);

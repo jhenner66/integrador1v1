@@ -443,4 +443,50 @@ class SeguridadControlAccesoTest extends TestCase
             ->getJson('/api/auditoria/seguridad')
             ->assertStatus(403);
     }
+
+    public function test_prueba_sesion_15_minutos_renovacion_y_expiracion_automatica(): void
+    {
+        $c = $this->obtenerCaptchaValido();
+        $login = $this->postJson('/api/login', [
+            'email' => $this->admin->email,
+            'password' => 'AdminSegura2026',
+            'rol' => 'administrador',
+            'captcha_token' => $c['token'],
+            'captcha_codigo' => $c['codigo'],
+        ]);
+
+        $login->assertStatus(200)
+            ->assertJsonPath('sesion.duracion_minutos', 15)
+            ->assertJsonPath('sesion.gracia_minutos', 5)
+            ->assertJsonPath('sesion.aviso_en_segundos', 900)
+            ->assertJsonPath('sesion.cierre_en_segundos', 1200);
+
+        $tokenInicial = (string) $login->json('token');
+
+        // En el minuto 16 (pasados los 15m de sesión y dentro de los 5m de confirmación), puede renovar
+        $this->travel(16)->minutes();
+        $this->app['auth']->forgetGuards();
+
+        $renovar = $this->withHeader('Authorization', 'Bearer '.$tokenInicial)
+            ->postJson('/api/sesion/renovar');
+
+        $renovar->assertStatus(200)
+            ->assertJsonStructure(['token', 'usuario', 'sesion']);
+
+        $nuevoToken = (string) $renovar->json('token');
+        $this->assertNotSame($tokenInicial, $nuevoToken);
+
+        // El token anterior queda revocado inmediatamente
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Authorization', 'Bearer '.$tokenInicial)
+            ->getJson('/api/me')
+            ->assertStatus(401);
+
+        // Si transcurren más de 20 minutos (15m + 5m sin confirmar), el token expira automáticamente
+        $this->travel(21)->minutes();
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Authorization', 'Bearer '.$nuevoToken)
+            ->getJson('/api/me')
+            ->assertStatus(401);
+    }
 }

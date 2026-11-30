@@ -313,6 +313,67 @@
       </div>
     </div>
 
+    <!-- ============================================================
+         MODAL: AVISO DE EXPIRACIÓN DE SESIÓN (15m + 5m de respuesta)
+         ============================================================ -->
+    <div
+      v-if="auth.estaAutenticado && mostrarAvisoExpiracion"
+      class="ad-overlay"
+      style="z-index: 120; backdrop-filter: blur(2px)"
+    >
+      <div class="ad-modal" style="max-width: 460px">
+        <div class="ad-modal-head">
+          <div class="ad-modal-eyebrow" style="color: #b45309">
+            <Icon name="clock" style="width:13px;height:13px;display:inline;vertical-align:-2px" />
+            Control de tiempo de sesión · 15 minutos cumplidos
+          </div>
+          <h2 class="ad-modal-title">¿Deseas continuar en tu sesión?</h2>
+          <p class="ad-modal-sub">
+            Tu sesión activa de 15 minutos está por finalizar. Confirma si deseas mantenerla abierta o cerrarla ahora.
+          </p>
+        </div>
+
+        <div class="ad-modal-body" style="padding-top: 14px">
+          <div
+            class="rounded-xl border px-4 py-3.5 flex items-center justify-between gap-3"
+            :class="segundosGraciaRestantes <= 60
+              ? 'bg-red-50 border-red-200 text-red-800'
+              : 'bg-amber-50 border-amber-200 text-amber-900'"
+          >
+            <div class="text-xs leading-relaxed">
+              <div class="font-bold">Si no respondes, la sesión se cerrará en:</div>
+              <div class="opacity-80">Serás redirigido al inicio para volver a ingresar tus credenciales.</div>
+            </div>
+            <div class="font-mono font-extrabold text-xl px-3 py-1.5 rounded-lg bg-white/90 border border-current/20 shrink-0">
+              {{ formatoCuentaRegresivaGracia }}
+            </div>
+          </div>
+        </div>
+
+        <div class="ad-modal-foot">
+          <span style="font-size: 11px">Protección de sesión activa</span>
+          <div class="btns">
+            <button
+              type="button"
+              class="ad-btn ad-btn-outline"
+              :disabled="renovandoSesion"
+              @click="cerrarSesion"
+            >
+              <Icon name="logout" /> Cerrar sesión
+            </button>
+            <button
+              type="button"
+              class="ad-btn ad-btn-primary"
+              :disabled="renovandoSesion"
+              @click="confirmarContinuarSesion"
+            >
+              <Icon name="check" /> {{ renovandoSesion ? 'Renovando...' : 'Sí, continuar sesión' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Vistas sin sesión (login) o de cliente -->
     <main v-if="esVistaLogin || (auth.estaAutenticado && auth.esCliente)">
       <router-view />
@@ -321,7 +382,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from './stores/auth'
 import { useAlertasStore } from './stores/alertas'
 import { useToastStore } from './stores/toast'
@@ -346,6 +407,20 @@ const guardandoPerfil = ref(false)
 const errorPerfil = ref('')
 const datosForm = ref({ nombre: '', email: '', dni: '' })
 const passwordForm = ref({ password_actual: '', password: '', password_confirmation: '' })
+
+// Control de sesión (15 minutos + 5 minutos de confirmación)
+const mostrarAvisoExpiracion = ref(false)
+const segundosGraciaRestantes = ref(300)
+const renovandoSesion = ref(false)
+let intervaloSesion = null
+let cerrandoPorTiempo = false
+
+const formatoCuentaRegresivaGracia = computed(() => {
+  const total = Math.max(0, Number(segundosGraciaRestantes.value) || 0)
+  const min = String(Math.floor(total / 60)).padStart(2, '0')
+  const seg = String(total % 60).padStart(2, '0')
+  return `${min}:${seg}`
+})
 
 const esVistaLogin = computed(() => !route.name || route.name === 'login' || route.name === 'inicio' || route.path === '/login')
 const rol = computed(() => (auth.usuario?.rol || '').toLowerCase())
@@ -424,11 +499,80 @@ const fechaHoy = computed(() => {
 })
 
 const cerrarSesion = async () => {
+  const modoLogin = auth.esCliente ? 'cliente' : 'empleado'
   menuUsuarioAbierto.value = false
   menuLateralAbierto.value = false
+  mostrarAvisoExpiracion.value = false
   alertasStore.limpiar()
   await auth.logout()
-  router.replace('/login')
+  router.replace({ path: '/login', query: { modo: modoLogin } })
+}
+
+const cerrarSesionPorTiempoAgotado = async () => {
+  if (cerrandoPorTiempo) return
+  cerrandoPorTiempo = true
+  const modoLogin = auth.esCliente ? 'cliente' : 'empleado'
+  menuUsuarioAbierto.value = false
+  menuLateralAbierto.value = false
+  mostrarAvisoExpiracion.value = false
+  alertasStore.limpiar()
+  try {
+    await auth.logout()
+  } finally {
+    cerrandoPorTiempo = false
+    toast.warning('Tu sesión se cerró automáticamente por falta de confirmación.')
+    router.replace({ path: '/login', query: { expirada: '1', modo: modoLogin } })
+  }
+}
+
+const verificarEstadoTiempoSesion = () => {
+  if (!auth.estaAutenticado) {
+    mostrarAvisoExpiracion.value = false
+    return
+  }
+
+  const ahora = Date.now()
+  if (auth.sesionCierreAt > 0 && ahora >= auth.sesionCierreAt) {
+    cerrarSesionPorTiempoAgotado()
+    return
+  }
+
+  if (auth.sesionAvisoAt > 0 && ahora >= auth.sesionAvisoAt) {
+    segundosGraciaRestantes.value = Math.max(1, Math.ceil((auth.sesionCierreAt - ahora) / 1000))
+    mostrarAvisoExpiracion.value = true
+  } else {
+    mostrarAvisoExpiracion.value = false
+  }
+}
+
+const confirmarContinuarSesion = async () => {
+  renovandoSesion.value = true
+  try {
+    await auth.renovarSesion()
+    mostrarAvisoExpiracion.value = false
+    toast.success('Sesión renovada por 15 minutos adicionales.')
+  } catch {
+    await cerrarSesionPorTiempoAgotado()
+  } finally {
+    renovandoSesion.value = false
+  }
+}
+
+const alCambiarStorage = (ev) => {
+  if (['token', 'usuario', 'sesion_aviso_at', 'sesion_cierre_at'].includes(ev.key)) {
+    auth.sincronizarDesdeStorage()
+    if (!auth.estaAutenticado && !esVistaLogin.value) {
+      router.replace('/login')
+    } else {
+      verificarEstadoTiempoSesion()
+    }
+  }
+}
+
+const alRecuperarVisibilidad = () => {
+  if (!document.hidden) {
+    verificarEstadoTiempoSesion()
+  }
 }
 
 const irAlInicio = () => {
@@ -504,6 +648,7 @@ watch(
     if (autenticado && (auth.esAdministrador || auth.esAlmacen)) {
       alertasStore.cargarResumen()
     }
+    verificarEstadoTiempoSesion()
   },
   { immediate: true }
 )
@@ -512,6 +657,18 @@ onMounted(() => {
   if (auth.estaAutenticado && (auth.esAdministrador || auth.esAlmacen)) {
     alertasStore.cargarResumen()
   }
+  verificarEstadoTiempoSesion()
+  intervaloSesion = setInterval(verificarEstadoTiempoSesion, 1000)
+  window.addEventListener('storage', alCambiarStorage)
+  window.addEventListener('focus', verificarEstadoTiempoSesion)
+  document.addEventListener('visibilitychange', alRecuperarVisibilidad)
+})
+
+onUnmounted(() => {
+  if (intervaloSesion) clearInterval(intervaloSesion)
+  window.removeEventListener('storage', alCambiarStorage)
+  window.removeEventListener('focus', verificarEstadoTiempoSesion)
+  document.removeEventListener('visibilitychange', alRecuperarVisibilidad)
 })
 </script>
 

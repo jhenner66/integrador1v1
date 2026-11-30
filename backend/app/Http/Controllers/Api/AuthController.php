@@ -18,6 +18,8 @@ class AuthController extends Controller
 {
     private const MAX_INTENTOS_FALLIDOS = 3;
     private const SEGUNDOS_BLOQUEO_CUENTA = 60;
+    private const MINUTOS_SESION_ACTIVA = 15;
+    private const MINUTOS_GRACIA_RESPUESTA = 5;
 
     public function generarCaptcha()
     {
@@ -314,7 +316,8 @@ class AuthController extends Controller
         Cache::forget("auth_lockout_{$emailKey}");
         $this->actualizarEstadoSeguridadUsuario($usuario, 0, null);
 
-        $token = $usuario->createToken('dtodo-token')->plainTextToken;
+        $expiraAt = now()->addMinutes(self::MINUTOS_SESION_ACTIVA + self::MINUTOS_GRACIA_RESPUESTA);
+        $token = $usuario->createToken('dtodo-token', ['*'], $expiraAt)->plainTextToken;
 
         AuditLogger::log(
             $usuario->id_usuario,
@@ -329,6 +332,7 @@ class AuthController extends Controller
         return response()->json([
             'token' => $token,
             'usuario' => $usuario->fresh(),
+            'sesion' => $this->construirMetadatosSesion($expiraAt),
         ]);
     }
 
@@ -434,6 +438,38 @@ class AuthController extends Controller
         }
 
         return response()->json(['message' => 'Sesión cerrada correctamente.']);
+    }
+
+    public function renovarSesion(Request $request)
+    {
+        $usuario = $request->user();
+
+        if (!$usuario || !$usuario->activo) {
+            return response()->json(['message' => 'Sesión no válida o usuario inactivo.'], 403);
+        }
+
+        $usuario->currentAccessToken()?->delete();
+
+        $expiraAt = now()->addMinutes(self::MINUTOS_SESION_ACTIVA + self::MINUTOS_GRACIA_RESPUESTA);
+        $nombreToken = $usuario->rol === 'cliente' ? 'cliente-token' : 'dtodo-token';
+        $nuevoToken = $usuario->createToken($nombreToken, ['*'], $expiraAt)->plainTextToken;
+
+        AuditLogger::log(
+            $usuario->id_usuario,
+            'Renovación de sesión',
+            'Usuario confirmó continuar su sesión activa por 15 minutos adicionales desde '.$request->ip(),
+            'INFO',
+            $request->ip(),
+            $usuario->email,
+            'autenticacion'
+        );
+
+        return response()->json([
+            'message' => 'Sesión renovada por 15 minutos adicionales.',
+            'token' => $nuevoToken,
+            'usuario' => $usuario->fresh(),
+            'sesion' => $this->construirMetadatosSesion($expiraAt),
+        ]);
     }
 
     public function me(Request $request)
@@ -563,13 +599,15 @@ class AuthController extends Controller
             return response()->json(['message' => 'Usuario deshabilitado. Contacte al administrador.'], 403);
         }
 
-        $token = $user->createToken('cliente-token')->plainTextToken;
+        $expiraAt = now()->addMinutes(self::MINUTOS_SESION_ACTIVA + self::MINUTOS_GRACIA_RESPUESTA);
+        $token = $user->createToken('cliente-token', ['*'], $expiraAt)->plainTextToken;
 
         AuditLogger::log($user->id_usuario, 'Inicio de sesión cliente', 'Login cliente desde '.$request->ip(), 'INFO', $request->ip(), $user->email, 'autenticacion');
 
         return response()->json([
             'token' => $token,
             'usuario' => $user,
+            'sesion' => $this->construirMetadatosSesion($expiraAt),
         ]);
     }
 
@@ -617,16 +655,29 @@ class AuthController extends Controller
             'activo' => true,
         ]);
 
-        $token = $user->createToken('cliente-token')->plainTextToken;
+        $expiraAt = now()->addMinutes(self::MINUTOS_SESION_ACTIVA + self::MINUTOS_GRACIA_RESPUESTA);
+        $token = $user->createToken('cliente-token', ['*'], $expiraAt)->plainTextToken;
 
         AuditLogger::log($user->id_usuario, 'Registro de cliente', 'Nuevo cliente registrado con DNI '.$request->dni, 'INFO', $request->ip(), $email, 'autenticacion');
 
         return response()->json([
             'token' => $token,
             'usuario' => $user,
+            'sesion' => $this->construirMetadatosSesion($expiraAt),
             'xss_neutralizado' => $xssDetectado,
             'xss_mensaje' => $xssDetectado ? 'El contenido se muestra como texto seguro, sin ejecutar código malicioso.' : null,
         ], 201);
+    }
+
+    private function construirMetadatosSesion(\Carbon\CarbonInterface $expiraAt): array
+    {
+        return [
+            'duracion_minutos' => self::MINUTOS_SESION_ACTIVA,
+            'gracia_minutos' => self::MINUTOS_GRACIA_RESPUESTA,
+            'aviso_en_segundos' => self::MINUTOS_SESION_ACTIVA * 60,
+            'cierre_en_segundos' => (self::MINUTOS_SESION_ACTIVA + self::MINUTOS_GRACIA_RESPUESTA) * 60,
+            'expira_at' => $expiraAt->toIso8601String(),
+        ];
     }
 
     public static function firmarTokenCaptcha(string $codigo, int $exp, string $nonce): string

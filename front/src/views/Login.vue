@@ -87,6 +87,20 @@
           {{ modo === 'empleado' ? 'Control de acceso con validación de rol, captcha, protección SQLi/XSS y bloqueo contra fuerza bruta.' : 'Entra con tu DNI y ten tu próxima compra a un paso.' }}
         </p>
 
+        <!-- Banner informativo cuando la sesión de 15m + 5m se cerró automáticamente -->
+        <div
+          v-if="avisoSesionExpirada"
+          class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900 flex items-center justify-between gap-2"
+        >
+          <div class="flex items-center gap-2">
+            <Icon name="clock" style="width:16px;height:16px;flex-shrink:0" />
+            <span>Tu sesión finalizó por tiempo de espera sin confirmación. Ingresa nuevamente tus datos o regístrate para continuar.</span>
+          </div>
+          <button type="button" class="text-amber-700 hover:text-amber-950 cursor-pointer" @click="avisoSesionExpirada = false">
+            <Icon name="x" style="width:14px;height:14px" />
+          </button>
+        </div>
+
         <!-- Banner superior de bloqueo temporal activo -->
         <div
           v-if="modo === 'empleado' && segundosBloqueo > 0"
@@ -508,8 +522,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { mensajeError } from '../services/errores'
 import api from '../services/api'
@@ -517,6 +531,7 @@ import Icon from '../components/Icon.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 
 const rolesDisponibles = [
   { id: 'administrador', label: 'Administrador', icon: 'shield' },
@@ -530,6 +545,7 @@ const identidadVerificada = ref(false)
 const errorMsg = ref('')
 const verPassword = ref(false)
 const modo = ref('cliente')
+const avisoSesionExpirada = ref(false)
 
 // Seguridad modo empleado y controles SQLi / XSS
 const captchaSvg = ref('')
@@ -929,10 +945,27 @@ const procesarDesbloqueo = async () => {
   }
 }
 
+const sincronizarQueryLogin = () => {
+  if (route.query.modo === 'empleado' && modo.value !== 'empleado') {
+    cambiarModo('empleado')
+  } else if (route.query.modo === 'registro' && modo.value !== 'registro') {
+    cambiarModo('registro')
+  } else if (route.query.modo === 'cliente' && modo.value !== 'cliente') {
+    cambiarModo('cliente')
+  }
+  if (route.query.expirada === '1') {
+    avisoSesionExpirada.value = true
+  }
+}
+
+watch(() => route.query, sincronizarQueryLogin)
+
 onMounted(() => {
   if (auth.estaAutenticado) {
     router.replace(auth.esCliente ? '/catalogo' : '/')
+    return
   }
+  sincronizarQueryLogin()
 })
 
 onUnmounted(() => {
