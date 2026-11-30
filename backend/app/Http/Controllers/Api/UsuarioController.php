@@ -120,6 +120,12 @@ class UsuarioController extends Controller
         }
 
         $seDesactiva = array_key_exists('activo', $datos) && !$datos['activo'];
+        $seReactiva = array_key_exists('activo', $datos) && (bool) $datos['activo'];
+
+        if (($seReactiva || $cambioPassword) && \Illuminate\Support\Facades\Schema::hasColumn('usuarios', 'intentos_fallidos')) {
+            $datos['intentos_fallidos'] = 0;
+            $datos['bloqueado_hasta'] = null;
+        }
 
         $usuario->update($datos);
 

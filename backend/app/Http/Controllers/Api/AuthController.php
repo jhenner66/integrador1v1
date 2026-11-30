@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Usuario;
 use App\Services\AuditLogger;
+use App\Support\SecurityInspector;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -34,11 +36,64 @@ class AuthController extends Controller
         ]);
     }
 
+    public function registrarEventoSeguridadCliente(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'tipo' => 'required|in:XSS,SQLI',
+            'campo' => 'nullable|string|max:60',
+            'email' => 'nullable|string|max:150',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 422);
+        }
+
+        $tipo = $request->input('tipo');
+        $campo = $request->input('campo', 'formulario');
+        $emailRef = $request->filled('email') ? trim((string) $request->input('email')) : null;
+
+        if ($tipo === 'XSS') {
+            AuditLogger::security(
+                'Intento de ataque XSS bloqueado',
+                "Código malicioso neutralizado como texto seguro en campo '{$campo}' desde ".$request->ip(),
+                'WARN',
+                null,
+                $emailRef,
+                'proteccion-xss'
+            );
+        } else {
+            AuditLogger::security(
+                'Intento de Inyección SQL rechazado',
+                "Cadena SQL tratada como texto plano sin ejecución en campo '{$campo}' desde ".$request->ip(),
+                'ERROR',
+                null,
+                $emailRef,
+                'proteccion-sqli'
+            );
+        }
+
+        return response()->json(['registrado' => true]);
+    }
+
     public function login(Request $request)
     {
+        $rawEmail = (string) $request->input('email', '');
+        $rawPassword = (string) $request->input('password', '');
+        $sqliDetectado = SecurityInspector::detectarSqlInjection($rawEmail) || SecurityInspector::detectarSqlInjection($rawPassword);
+        $xssDetectado = SecurityInspector::detectarXss($rawEmail) || SecurityInspector::detectarXss($rawPassword);
+
         // 1. Validar código de verificación visual (si fue enviado por el portal) antes de tocar BD
         if ($request->has('captcha_token') || $request->has('captcha_codigo')) {
             if (!$this->validarCaptcha($request->input('captcha_token'), $request->input('captcha_codigo'))) {
+                AuditLogger::security(
+                    'Validación Captcha fallida',
+                    'Código de verificación visual inválido o reutilizado desde '.$request->ip(),
+                    'WARN',
+                    null,
+                    $rawEmail !== '' ? strtolower(trim($rawEmail)) : null,
+                    'autenticacion'
+                );
+
                 return response()->json([
                     'code' => 'CAPTCHA_INVALIDO',
                     'title' => 'Código incorrecto',
@@ -54,16 +109,55 @@ class AuthController extends Controller
         ]);
 
         if ($validator->fails()) {
-            return response()->json(['errors' => $validator->errors()], 422);
+            if ($sqliDetectado) {
+                AuditLogger::security(
+                    'Intento de Inyección SQL rechazado',
+                    'Payload SQLi rechazado en validación de inicio de sesión desde '.$request->ip(),
+                    'ERROR',
+                    null,
+                    mb_substr(trim($rawEmail), 0, 150),
+                    'proteccion-sqli'
+                );
+            }
+            if ($xssDetectado) {
+                AuditLogger::security(
+                    'Intento de ataque XSS bloqueado',
+                    'Payload XSS rechazado y tratado como texto seguro en login desde '.$request->ip(),
+                    'WARN',
+                    null,
+                    mb_substr(trim($rawEmail), 0, 150),
+                    'proteccion-xss'
+                );
+            }
+
+            return response()->json([
+                'errors' => $validator->errors(),
+                'sqli_rechazado' => $sqliDetectado,
+                'xss_neutralizado' => $xssDetectado,
+                'xss_mensaje' => $xssDetectado ? 'El contenido se muestra como texto seguro, sin ejecutar código malicioso.' : null,
+            ], 422);
         }
 
-        $emailNormalizado = strtolower(trim((string) $request->email));
+        $emailNormalizado = strtolower(trim($rawEmail));
         $emailKey = md5($emailNormalizado);
+        $usuario = Usuario::where('email', $emailNormalizado)->first();
 
-        // 2. Verificar si existe bloqueo temporal activo (60s) para este correo
-        $bloqueoHasta = (int) Cache::get("auth_lockout_{$emailKey}", 0);
+        // 2. Verificar si existe bloqueo temporal activo (60s) en BD o en Caché
+        $bloqueoCacheHasta = (int) Cache::get("auth_lockout_{$emailKey}", 0);
+        $bloqueoBdHasta = ($usuario && $usuario->bloqueado_hasta) ? $usuario->bloqueado_hasta->timestamp : 0;
+        $bloqueoHasta = max($bloqueoCacheHasta, $bloqueoBdHasta);
+
         if ($bloqueoHasta > now()->timestamp) {
             $restantes = max(1, $bloqueoHasta - now()->timestamp);
+
+            AuditLogger::security(
+                'Acceso rechazado por bloqueo activo',
+                "Intento de acceso durante ventana de bloqueo ({$restantes}s restantes) desde ".$request->ip(),
+                'WARN',
+                $usuario?->id_usuario,
+                $emailNormalizado,
+                'autenticacion'
+            );
 
             return response()->json([
                 'code' => 'CUENTA_BLOQUEADA',
@@ -75,7 +169,10 @@ class AuthController extends Controller
             ], 429);
         }
 
-        $usuario = Usuario::where('email', $emailNormalizado)->first();
+        // Si el bloqueo en BD ya expiró, limpiar columnas antes de evaluar nuevo intento
+        if ($usuario && $usuario->bloqueado_hasta && $usuario->bloqueado_hasta->isPast()) {
+            $this->actualizarEstadoSeguridadUsuario($usuario, 0, null);
+        }
 
         if ($usuario && $usuario->rol === 'cliente') {
             return response()->json([
@@ -83,27 +180,59 @@ class AuthController extends Controller
             ], 403);
         }
 
-        $credencialesValidas = $usuario && Hash::check($request->password, $usuario->password);
+        $credencialesValidas = $usuario && Hash::check($rawPassword, $usuario->password);
         $rolCoincide = !$request->filled('rol') || ($usuario && $usuario->rol === $request->rol);
 
         if (!$credencialesValidas || !$rolCoincide) {
+            if ($sqliDetectado) {
+                AuditLogger::security(
+                    'Intento de Inyección SQL rechazado',
+                    'Cadena SQL en contraseña tratada como texto plano sin ejecutar consultas no autorizadas desde '.$request->ip(),
+                    'ERROR',
+                    $usuario?->id_usuario,
+                    $emailNormalizado,
+                    'proteccion-sqli'
+                );
+            }
+
+            if ($xssDetectado) {
+                AuditLogger::security(
+                    'Intento de ataque XSS bloqueado',
+                    'Etiqueta de script en login neutralizada como texto seguro desde '.$request->ip(),
+                    'WARN',
+                    $usuario?->id_usuario,
+                    $emailNormalizado,
+                    'proteccion-xss'
+                );
+            }
+
             $aplicarControlIntentos = ($usuario !== null) || $request->filled('rol') || $request->has('captcha_token');
 
             if ($aplicarControlIntentos) {
-                $intentos = (int) Cache::get("auth_attempts_{$emailKey}", 0) + 1;
+                $intentosPrevios = max(
+                    (int) Cache::get("auth_attempts_{$emailKey}", 0),
+                    (int) ($usuario?->intentos_fallidos ?? 0)
+                );
+                $intentos = $intentosPrevios + 1;
 
                 if ($intentos >= self::MAX_INTENTOS_FALLIDOS) {
-                    $hasta = now()->addSeconds(self::SEGUNDOS_BLOQUEO_CUENTA)->timestamp;
-                    Cache::put("auth_lockout_{$emailKey}", $hasta, self::SEGUNDOS_BLOQUEO_CUENTA);
+                    $fechaDesbloqueo = now()->addSeconds(self::SEGUNDOS_BLOQUEO_CUENTA);
+                    Cache::put("auth_lockout_{$emailKey}", $fechaDesbloqueo->timestamp, self::SEGUNDOS_BLOQUEO_CUENTA);
                     Cache::forget("auth_attempts_{$emailKey}");
 
                     if ($usuario) {
-                        AuditLogger::log(
-                            $usuario->id_usuario,
-                            'Bloqueo temporal de cuenta',
-                            'Cuenta bloqueada por '.self::SEGUNDOS_BLOQUEO_CUENTA.'s tras 3 intentos fallidos desde '.$request->ip()
-                        );
+                        $this->actualizarEstadoSeguridadUsuario($usuario, self::MAX_INTENTOS_FALLIDOS, $fechaDesbloqueo);
                     }
+
+                    AuditLogger::log(
+                        $usuario?->id_usuario,
+                        'Bloqueo temporal de cuenta',
+                        'Cuenta bloqueada por '.self::SEGUNDOS_BLOQUEO_CUENTA.'s tras 3 intentos fallidos desde '.$request->ip(),
+                        'ERROR',
+                        $request->ip(),
+                        $emailNormalizado,
+                        'autenticacion'
+                    );
 
                     return response()->json([
                         'code' => 'CUENTA_BLOQUEADA',
@@ -111,19 +240,27 @@ class AuthController extends Controller
                         'bloqueado' => true,
                         'intentos_fallidos' => self::MAX_INTENTOS_FALLIDOS,
                         'segundos_restantes' => self::SEGUNDOS_BLOQUEO_CUENTA,
+                        'sqli_rechazado' => $sqliDetectado,
+                        'xss_neutralizado' => $xssDetectado,
+                        'xss_mensaje' => $xssDetectado ? 'El contenido se muestra como texto seguro, sin ejecutar código malicioso.' : null,
                         'message' => 'Ha alcanzado el límite de 3 intentos fallidos. Por motivos de seguridad, la cuenta ha sido bloqueada durante 60 segundos.',
                     ], 429);
                 }
 
                 Cache::put("auth_attempts_{$emailKey}", $intentos, now()->addMinutes(10));
-
                 if ($usuario) {
-                    AuditLogger::log(
-                        $usuario->id_usuario,
-                        'Intento fallido de acceso',
-                        "Intento fallido ({$intentos}/".self::MAX_INTENTOS_FALLIDOS.') desde '.$request->ip()
-                    );
+                    $this->actualizarEstadoSeguridadUsuario($usuario, $intentos, null);
                 }
+
+                AuditLogger::log(
+                    $usuario?->id_usuario,
+                    'Intento fallido de acceso',
+                    "Intento fallido ({$intentos}/".self::MAX_INTENTOS_FALLIDOS.') desde '.$request->ip(),
+                    'WARN',
+                    $request->ip(),
+                    $emailNormalizado,
+                    'autenticacion'
+                );
 
                 $mensaje = !$credencialesValidas
                     ? 'Acceso denegado: Credenciales incorrectas. Verifique su correo y contraseña.'
@@ -132,29 +269,66 @@ class AuthController extends Controller
                 return response()->json([
                     'code' => 'CREDENCIALES_INVALIDAS',
                     'title' => 'Acceso denegado',
+                    'submensaje' => 'Se ha rechazado el acceso.',
+                    'sqli_rechazado' => $sqliDetectado,
+                    'xss_neutralizado' => $xssDetectado,
+                    'xss_mensaje' => $xssDetectado ? 'El contenido se muestra como texto seguro, sin ejecutar código malicioso.' : null,
                     'intentos_fallidos' => $intentos,
                     'intentos_restantes' => self::MAX_INTENTOS_FALLIDOS - $intentos,
                     'message' => $mensaje,
                 ], 401);
             }
 
-            return response()->json(['message' => 'Credenciales incorrectas.'], 401);
+            AuditLogger::security(
+                'Intento fallido de acceso',
+                'Credenciales incorrectas rechazadas desde '.$request->ip(),
+                'WARN',
+                null,
+                $emailNormalizado,
+                'autenticacion'
+            );
+
+            return response()->json([
+                'message' => 'Credenciales incorrectas.',
+                'submensaje' => 'Se ha rechazado el acceso.',
+                'sqli_rechazado' => $sqliDetectado,
+                'xss_neutralizado' => $xssDetectado,
+                'xss_mensaje' => $xssDetectado ? 'El contenido se muestra como texto seguro, sin ejecutar código malicioso.' : null,
+            ], 401);
         }
 
         if (!$usuario->activo) {
+            AuditLogger::security(
+                'Intento de acceso en cuenta inactiva',
+                'Intento de login con usuario deshabilitado desde '.$request->ip(),
+                'WARN',
+                $usuario->id_usuario,
+                $emailNormalizado,
+                'autenticacion'
+            );
+
             return response()->json(['message' => 'Usuario deshabilitado. Contacte al administrador.'], 403);
         }
 
         Cache::forget("auth_attempts_{$emailKey}");
         Cache::forget("auth_lockout_{$emailKey}");
+        $this->actualizarEstadoSeguridadUsuario($usuario, 0, null);
 
         $token = $usuario->createToken('dtodo-token')->plainTextToken;
 
-        AuditLogger::log($usuario->id_usuario, 'Inicio de sesión', 'Login exitoso ('.$usuario->rol.') desde '.$request->ip());
+        AuditLogger::log(
+            $usuario->id_usuario,
+            'Inicio de sesión',
+            'Login exitoso ('.$usuario->rol.') desde '.$request->ip(),
+            'INFO',
+            $request->ip(),
+            $usuario->email,
+            'autenticacion'
+        );
 
         return response()->json([
             'token' => $token,
-            'usuario' => $usuario,
+            'usuario' => $usuario->fresh(),
         ]);
     }
 
@@ -177,15 +351,25 @@ class AuthController extends Controller
             ], 422);
         }
 
+        $emailNormalizado = strtolower(trim((string) $request->email));
         $codigoEsperado = (string) config('services.seguridad.codigo_recuperacion', 'DTODO-2026');
+
         if (!hash_equals($codigoEsperado, trim((string) $request->codigo_seguridad))) {
+            AuditLogger::security(
+                'Intento fallido de desbloqueo',
+                'Código corporativo de seguridad inválido desde '.$request->ip(),
+                'ERROR',
+                null,
+                $emailNormalizado,
+                'autenticacion'
+            );
+
             return response()->json([
                 'code' => 'CODIGO_SEGURIDAD_INVALIDO',
                 'message' => 'El código de seguridad de tienda es incorrecto.',
             ], 403);
         }
 
-        $emailNormalizado = strtolower(trim((string) $request->email));
         $usuario = Usuario::where('email', $emailNormalizado)->first();
 
         if (!$usuario || $usuario->rol === 'cliente') {
@@ -200,10 +384,17 @@ class AuthController extends Controller
             ], 403);
         }
 
-        $usuario->update([
+        $datosUpdate = [
             'password' => Hash::make($request->password),
-        ]);
+        ];
+        if (Schema::hasColumn('usuarios', 'intentos_fallidos')) {
+            $datosUpdate['intentos_fallidos'] = 0;
+        }
+        if (Schema::hasColumn('usuarios', 'bloqueado_hasta')) {
+            $datosUpdate['bloqueado_hasta'] = null;
+        }
 
+        $usuario->update($datosUpdate);
         $usuario->tokens()->delete();
 
         $emailKey = md5($emailNormalizado);
@@ -213,7 +404,11 @@ class AuthController extends Controller
         AuditLogger::log(
             $usuario->id_usuario,
             'Restablecimiento y desbloqueo',
-            'Contraseña restablecida y bloqueos temporales anulados desde '.$request->ip()
+            'Contraseña restablecida y bloqueos temporales anulados desde '.$request->ip(),
+            'WARN',
+            $request->ip(),
+            $usuario->email,
+            'autenticacion'
         );
 
         return response()->json([
@@ -227,7 +422,15 @@ class AuthController extends Controller
 
         if ($usuario) {
             $usuario->currentAccessToken()?->delete();
-            AuditLogger::log($usuario->id_usuario, 'Cierre de sesión', 'Cierre de sesión desde '.$request->ip());
+            AuditLogger::log(
+                $usuario->id_usuario,
+                'Cierre de sesión',
+                'Cierre de sesión desde '.$request->ip(),
+                'INFO',
+                $request->ip(),
+                $usuario->email,
+                'autenticacion'
+            );
         }
 
         return response()->json(['message' => 'Sesión cerrada correctamente.']);
@@ -310,13 +513,32 @@ class AuthController extends Controller
             $usuario->tokens()->where('id', '!=', $tokenActualId)->delete();
         }
 
-        AuditLogger::log($usuario->id_usuario, 'Cambio de contraseña', 'Contraseña actualizada desde '.$request->ip());
+        AuditLogger::log(
+            $usuario->id_usuario,
+            'Cambio de contraseña',
+            'Contraseña actualizada desde '.$request->ip(),
+            'INFO',
+            $request->ip(),
+            $usuario->email,
+            'autenticacion'
+        );
 
         return response()->json(['message' => 'Contraseña actualizada correctamente.']);
     }
 
     public function loginCliente(Request $request)
     {
+        $rawDni = (string) $request->input('dni', '');
+        $sqliDetectado = SecurityInspector::detectarSqlInjection($rawDni);
+        $xssDetectado = SecurityInspector::detectarXss($rawDni);
+
+        if ($sqliDetectado) {
+            AuditLogger::security('Intento de Inyección SQL rechazado', 'Payload SQLi en acceso cliente desde '.$request->ip(), 'ERROR', null, null, 'proteccion-sqli');
+        }
+        if ($xssDetectado) {
+            AuditLogger::security('Intento de ataque XSS bloqueado', 'Payload XSS en acceso cliente desde '.$request->ip(), 'WARN', null, null, 'proteccion-xss');
+        }
+
         $validator = Validator::make($request->all(), [
             'dni' => ['required', 'string', 'regex:/^\d{8,11}$/'],
         ], [
@@ -324,7 +546,11 @@ class AuthController extends Controller
         ]);
 
         if ($validator->fails()) {
-            return response()->json(['errors' => $validator->errors()], 422);
+            return response()->json([
+                'errors' => $validator->errors(),
+                'sqli_rechazado' => $sqliDetectado,
+                'xss_neutralizado' => $xssDetectado,
+            ], 422);
         }
 
         $user = Usuario::where('dni', $request->dni)->where('rol', 'cliente')->first();
@@ -339,7 +565,7 @@ class AuthController extends Controller
 
         $token = $user->createToken('cliente-token')->plainTextToken;
 
-        AuditLogger::log($user->id_usuario, 'Inicio de sesión cliente', 'Login cliente desde '.$request->ip());
+        AuditLogger::log($user->id_usuario, 'Inicio de sesión cliente', 'Login cliente desde '.$request->ip(), 'INFO', $request->ip(), $user->email, 'autenticacion');
 
         return response()->json([
             'token' => $token,
@@ -349,6 +575,18 @@ class AuthController extends Controller
 
     public function registroCliente(Request $request)
     {
+        $rawNombre = (string) $request->input('nombre', '');
+        $rawDni = (string) $request->input('dni', '');
+        $xssDetectado = SecurityInspector::detectarXss($rawNombre) || SecurityInspector::detectarXss($rawDni);
+        $sqliDetectado = SecurityInspector::detectarSqlInjection($rawNombre) || SecurityInspector::detectarSqlInjection($rawDni);
+
+        if ($xssDetectado) {
+            AuditLogger::security('Intento de ataque XSS neutralizado', 'Nombre en registro cliente tratado como texto seguro desde '.$request->ip(), 'WARN', null, null, 'proteccion-xss');
+        }
+        if ($sqliDetectado) {
+            AuditLogger::security('Patrón SQLi neutralizado', 'Entrada en registro cliente tratada como parámetro seguro desde '.$request->ip(), 'ERROR', null, null, 'proteccion-sqli');
+        }
+
         $validator = Validator::make($request->all(), [
             'dni' => ['required', 'string', 'regex:/^\d{8,11}$/', 'unique:usuarios,dni'],
             'nombre' => 'required|string|min:2|max:150',
@@ -358,7 +596,11 @@ class AuthController extends Controller
         ]);
 
         if ($validator->fails()) {
-            return response()->json(['errors' => $validator->errors()], 422);
+            return response()->json([
+                'errors' => $validator->errors(),
+                'xss_neutralizado' => $xssDetectado,
+                'sqli_rechazado' => $sqliDetectado,
+            ], 422);
         }
 
         $email = $request->dni.'@cliente.dtodo.com';
@@ -367,7 +609,7 @@ class AuthController extends Controller
         }
 
         $user = Usuario::create([
-            'nombre' => trim($request->nombre),
+            'nombre' => trim($rawNombre),
             'email' => $email,
             'password' => Hash::make(Str::random(32)),
             'rol' => 'cliente',
@@ -377,11 +619,13 @@ class AuthController extends Controller
 
         $token = $user->createToken('cliente-token')->plainTextToken;
 
-        AuditLogger::log($user->id_usuario, 'Registro de cliente', 'Nuevo cliente registrado con DNI '.$request->dni);
+        AuditLogger::log($user->id_usuario, 'Registro de cliente', 'Nuevo cliente registrado con DNI '.$request->dni, 'INFO', $request->ip(), $email, 'autenticacion');
 
         return response()->json([
             'token' => $token,
             'usuario' => $user,
+            'xss_neutralizado' => $xssDetectado,
+            'xss_mensaje' => $xssDetectado ? 'El contenido se muestra como texto seguro, sin ejecutar código malicioso.' : null,
         ], 201);
     }
 
@@ -444,6 +688,24 @@ class AuthController extends Controller
         ];
     }
 
+    private function actualizarEstadoSeguridadUsuario(Usuario $usuario, int $intentos, mixed $bloqueadoHasta): void
+    {
+        try {
+            $cambios = [];
+            if (Schema::hasColumn('usuarios', 'intentos_fallidos')) {
+                $cambios['intentos_fallidos'] = $intentos;
+            }
+            if (Schema::hasColumn('usuarios', 'bloqueado_hasta')) {
+                $cambios['bloqueado_hasta'] = $bloqueadoHasta;
+            }
+            if ($cambios !== []) {
+                $usuario->update($cambios);
+            }
+        } catch (\Throwable) {
+            // Respaldo silencioso si la tabla está en migración
+        }
+    }
+
     private static function obtenerSecretoCaptcha(): string
     {
         $appKey = (string) config('app.key', '');
@@ -474,7 +736,6 @@ class AuthController extends Controller
                 return false;
             }
 
-            // Evita reutilización del mismo token (anti-replay)
             $nonceKey = 'captcha_nonce_'.md5((string) $payload['nonce']);
             if (!Cache::add($nonceKey, 1, now()->addMinutes(6))) {
                 return false;

@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\RolMiddleware;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\SecurityInputGuard;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -17,9 +18,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Agregar CORS y cabeceras de seguridad globalmente (peticiones desde Vercel / Render)
+        // Agregar CORS, cabeceras de seguridad e inspección XSS/SQLi globalmente (Vercel / Render)
         $middleware->append(HandleCors::class);
         $middleware->append(SecurityHeaders::class);
+        $middleware->appendToGroup('api', SecurityInputGuard::class);
 
         $middleware->trustProxies(at: [
             '10.0.0.0/8',

@@ -11,7 +11,7 @@ class HistorialUsuario extends Model
     protected $table = 'historial_usuario';
     protected $primaryKey = 'id_historial';
 
-    protected $fillable = ['id_usuario', 'accion', 'detalle', 'fecha'];
+    protected $fillable = ['id_usuario', 'nivel', 'accion', 'detalle', 'ip_origen', 'fecha'];
 
     protected $casts = ['fecha' => 'datetime'];
 

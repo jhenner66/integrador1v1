@@ -14,9 +14,8 @@ class Usuario extends Authenticatable
     protected $table = 'usuarios';
     protected $primaryKey = 'id_usuario';
 
-    // ¡Aquí agregamos 'dni' al final de la lista!
     protected $fillable = [
-        'nombre', 'email', 'password', 'rol', 'activo', 'dni',
+        'nombre', 'email', 'password', 'rol', 'activo', 'dni', 'intentos_fallidos', 'bloqueado_hasta',
     ];
 
     protected $hidden = [
@@ -26,6 +25,8 @@ class Usuario extends Authenticatable
     protected $casts = [
         'password' => 'hashed',
         'activo' => 'boolean',
+        'intentos_fallidos' => 'integer',
+        'bloqueado_hasta' => 'datetime',
     ];
 
     public function esAdministrador(): bool

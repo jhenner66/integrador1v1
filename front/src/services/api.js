@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { useToastStore } from '../stores/toast'
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000/api',
@@ -15,7 +16,17 @@ api.interceptors.request.use((config) => {
 })
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (response?.headers?.['x-xss-neutralized'] === '1') {
+      try {
+        const toast = useToastStore()
+        toast.warning('Protección XSS: El contenido se muestra como texto seguro, sin ejecutar código malicioso.')
+      } catch {
+        // Ignorar si Pinia aún no está inicializado
+      }
+    }
+    return response
+  },
   (error) => {
     const status = error.response?.status
     const msg = String(error.response?.data?.message || '').toLowerCase()

@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Api\AuthController;
+use App\Models\EventoSeguridad;
 use App\Models\HistorialUsuario;
 use App\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -241,7 +243,7 @@ class SeguridadControlAccesoTest extends TestCase
         );
     }
 
-    public function test_prueba_05_cabeceras_http_csp_e_inyeccion_sql(): void
+    public function test_prueba_05_cabeceras_http_csp_e_inyeccion_sql_en_correo(): void
     {
         $health = $this->getJson('/api/health');
         $health->assertStatus(200)
@@ -249,11 +251,196 @@ class SeguridadControlAccesoTest extends TestCase
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertHeader('X-Frame-Options', 'DENY');
 
-        // Intento de SQL Injection en login es rechazado de forma segura sin error 500
+        // Intento de SQL Injection en correo es rechazado de forma segura con 422
         $sqli = $this->postJson('/api/login', [
             'email' => "' OR '1'='1",
             'password' => "' OR '1'='1",
         ]);
-        $sqli->assertStatus(422);
+        $sqli->assertStatus(422)
+            ->assertJsonPath('sqli_rechazado', true);
+    }
+
+    public function test_prueba_06_inyeccion_sql_en_contrasena_login_es_rechazada_como_texto_plano(): void
+    {
+        $c = $this->obtenerCaptchaValido();
+        $res = $this->postJson('/api/login', [
+            'email' => $this->admin->email,
+            'password' => "' OR '1'='1' --",
+            'rol' => 'administrador',
+            'captcha_token' => $c['token'],
+            'captcha_codigo' => $c['codigo'],
+        ]);
+
+        $res->assertStatus(401)
+            ->assertJson([
+                'code' => 'CREDENCIALES_INVALIDAS',
+                'submensaje' => 'Se ha rechazado el acceso.',
+                'sqli_rechazado' => true,
+                'intentos_fallidos' => 1,
+            ]);
+
+        $this->assertSame(1, $this->admin->fresh()->intentos_fallidos);
+        $this->assertTrue(
+            EventoSeguridad::where('tipo_evento', 'Intento de Inyección SQL rechazado')
+                ->where('nivel', 'ERROR')
+                ->exists()
+        );
+    }
+
+    public function test_prueba_14_proteccion_contra_ataques_xss_en_login_y_entradas(): void
+    {
+        // 1. Intento de XSS en el campo contraseña de login
+        $c = $this->obtenerCaptchaValido();
+        $resLogin = $this->postJson('/api/login', [
+            'email' => $this->admin->email,
+            'password' => "<script>alert('XSS')</script>",
+            'rol' => 'administrador',
+            'captcha_token' => $c['token'],
+            'captcha_codigo' => $c['codigo'],
+        ]);
+
+        $resLogin->assertStatus(401)
+            ->assertHeader('X-XSS-Neutralized', '1')
+            ->assertJson([
+                'xss_neutralizado' => true,
+                'xss_mensaje' => 'El contenido se muestra como texto seguro, sin ejecutar código malicioso.',
+            ]);
+
+        $this->assertTrue(
+            EventoSeguridad::where('tipo_evento', 'Intento de ataque XSS bloqueado')
+                ->where('nivel', 'WARN')
+                ->exists()
+        );
+
+        // 2. Intento de XSS al guardar un registro en el sistema (Categorías)
+        $tokenAdmin = $this->admin->createToken('test-xss')->plainTextToken;
+        $resCat = $this->withHeader('Authorization', 'Bearer '.$tokenAdmin)
+            ->postJson('/api/categorias', [
+                'nombre' => 'Bebidas Especiales',
+                'descripcion' => "<script>alert('XSS')</script>",
+            ]);
+
+        $resCat->assertStatus(201)
+            ->assertHeader('X-XSS-Neutralized', '1');
+
+        $this->assertTrue(
+            EventoSeguridad::where('tipo_evento', 'Intento de ataque XSS neutralizado')
+                ->where('modulo', 'proteccion-xss')
+                ->exists()
+        );
+    }
+
+    public function test_prueba_17_verificacion_cifrado_contrasenas_y_columnas_seguridad_en_bd(): void
+    {
+        // 1. Comprobar almacenamiento crudo en BD: hash Bcrypt ($2y$), nunca texto plano
+        $filaCruda = DB::table('usuarios')->where('id_usuario', $this->admin->id_usuario)->first();
+        $this->assertNotNull($filaCruda);
+        $this->assertNotSame('AdminSegura2026', $filaCruda->password);
+        $this->assertStringStartsWith('$2y$', $filaCruda->password);
+        $this->assertTrue(Hash::check('AdminSegura2026', $filaCruda->password));
+        $this->assertArrayNotHasKey('password', $this->admin->toArray());
+
+        // 2. Comprobar persistencia de intentos_fallidos y bloqueado_hasta en tabla usuarios
+        for ($i = 1; $i <= 3; $i++) {
+            $this->postJson('/api/login', [
+                'email' => $this->admin->email,
+                'password' => 'ClaveIncorrecta'.$i,
+                'rol' => 'administrador',
+            ]);
+        }
+
+        $adminBloqueado = $this->admin->fresh();
+        $this->assertSame(3, $adminBloqueado->intentos_fallidos);
+        $this->assertNotNull($adminBloqueado->bloqueado_hasta);
+        $this->assertTrue($adminBloqueado->bloqueado_hasta->isFuture());
+
+        // 3. Consultar endpoint de verificación de cifrado como Administrador
+        $tokenAdmin = $this->admin->createToken('audit-token')->plainTextToken;
+        $resAudit = $this->withHeader('Authorization', 'Bearer '.$tokenAdmin)
+            ->getJson('/api/auditoria/seguridad');
+
+        $resAudit->assertStatus(200)
+            ->assertJsonPath('resumen.todas_cifradas_bcrypt', true)
+            ->assertJsonPath('resumen.cuentas_bloqueadas', 1);
+
+        $registroAdmin = collect($resAudit->json('verificacion_cifrado'))
+            ->firstWhere('email', $this->admin->email);
+
+        $this->assertNotNull($registroAdmin);
+        $this->assertSame('Bcrypt (Blowfish)', $registroAdmin['algoritmo_hash']);
+        $this->assertFalse($registroAdmin['en_texto_plano']);
+        $this->assertTrue($registroAdmin['estado_activo']);
+        $this->assertSame(3, $registroAdmin['intentos_fallidos']);
+        $this->assertTrue($registroAdmin['bloqueo_activo']);
+    }
+
+    public function test_prueba_24_registro_de_eventos_de_seguridad_y_consola_supervision(): void
+    {
+        // Generar intentos fallidos, bloqueo temporal, desbloqueo y acceso exitoso
+        for ($i = 1; $i <= 3; $i++) {
+            $c = $this->obtenerCaptchaValido();
+            $this->postJson('/api/login', [
+                'email' => $this->admin->email,
+                'password' => 'IntentoFallido'.$i,
+                'rol' => 'administrador',
+                'captcha_token' => $c['token'],
+                'captcha_codigo' => $c['codigo'],
+            ]);
+        }
+
+        $this->postJson('/api/seguridad/desbloquear-cuenta', [
+            'email' => $this->admin->email,
+            'codigo_seguridad' => 'DTODO-2026',
+            'password' => 'AdminRecuperada2026',
+            'password_confirmation' => 'AdminRecuperada2026',
+        ])->assertStatus(200);
+
+        $cOk = $this->obtenerCaptchaValido();
+        $resOk = $this->postJson('/api/login', [
+            'email' => $this->admin->email,
+            'password' => 'AdminRecuperada2026',
+            'rol' => 'administrador',
+            'captcha_token' => $cOk['token'],
+            'captcha_codigo' => $cOk['codigo'],
+        ]);
+        $resOk->assertStatus(200);
+        $token = (string) $resOk->json('token');
+
+        $resSeguridad = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->getJson('/api/auditoria/seguridad');
+
+        $resSeguridad->assertStatus(200)
+            ->assertJsonStructure([
+                'resumen' => ['total_eventos', 'info', 'warn', 'error'],
+                'eventos' => ['data'],
+                'consola_logs',
+                'verificacion_cifrado',
+            ]);
+
+        $this->assertGreaterThanOrEqual(5, $resSeguridad->json('resumen.total_eventos'));
+        $this->assertGreaterThanOrEqual(1, $resSeguridad->json('resumen.info'));
+        $this->assertGreaterThanOrEqual(2, $resSeguridad->json('resumen.warn'));
+        $this->assertGreaterThanOrEqual(1, $resSeguridad->json('resumen.error'));
+
+        $lineasConsola = collect($resSeguridad->json('consola_logs'))->pluck('linea')->implode("\n");
+        $this->assertStringContainsString('SecurityEventLogger', $lineasConsola);
+        $this->assertStringContainsString('Intento fallido de acceso', $lineasConsola);
+        $this->assertStringContainsString('Bloqueo temporal de cuenta', $lineasConsola);
+        $this->assertStringContainsString('Inicio de sesión', $lineasConsola);
+
+        // Rol no administrador tiene prohibido acceder al panel de seguridad (403)
+        $vendedor = Usuario::create([
+            'nombre' => 'Vendedor Prueba',
+            'email' => 'vendedor.seg@dtodo.com',
+            'password' => Hash::make('Vendedor2026'),
+            'rol' => 'vendedor',
+            'activo' => true,
+        ]);
+        $tokenVendedor = $vendedor->createToken('vend-token')->plainTextToken;
+
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Authorization', 'Bearer '.$tokenVendedor)
+            ->getJson('/api/auditoria/seguridad')
+            ->assertStatus(403);
     }
 }

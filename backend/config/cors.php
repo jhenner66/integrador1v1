@@ -31,7 +31,7 @@ return [
 
     'allowed_headers' => ['Accept', 'Authorization', 'Content-Type', 'X-Requested-With', 'Origin'],
 
-    'exposed_headers' => ['Content-Disposition'],
+    'exposed_headers' => ['Content-Disposition', 'X-XSS-Neutralized', 'X-Security-Notice'],
 
     'max_age' => 86400,
 

@@ -21,5 +21,5 @@ RUN composer dump-autoload --optimize \
     && mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache
 
-# Iniciar el servidor en Render
-CMD php artisan config:clear && php artisan serve --host=0.0.0.0 --port=${PORT:-8000}
+# Iniciar el servidor en Render (ejecutando migraciones idempotentes automáticamente)
+CMD php artisan config:clear && (php artisan migrate --force || true) && php artisan serve --host=0.0.0.0 --port=${PORT:-8000}

@@ -88,7 +88,13 @@
                 <div v-if="u.dni" class="ad-muted" style="font-size: 11px">DNI: {{ u.dni }}</div>
               </td>
               <td><span class="ad-badge" :class="claseRol(u.rol)">{{ etiquetaRol(u.rol) }}</span></td>
-              <td><span class="ad-badge" :class="u.activo ? 'ok' : 'neutral'">{{ u.activo ? 'Activo' : 'Inactivo' }}</span></td>
+              <td>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="ad-badge" :class="u.activo ? 'ok' : 'neutral'">{{ u.activo ? 'Activo' : 'Inactivo' }}</span>
+                  <span v-if="u.bloqueado_hasta && new Date(u.bloqueado_hasta) > new Date()" class="ad-badge danger">Bloqueo temporal</span>
+                  <span v-else-if="u.intentos_fallidos > 0" class="ad-badge warn">{{ u.intentos_fallidos }}/3 intentos</span>
+                </div>
+              </td>
               <td style="white-space: nowrap">
                 <button class="ad-link ok" @click="abrirEditar(u)">Editar</button>
                 <button v-if="u.activo && !esYo(u)" class="ad-link danger" @click="pedirConfirmacion(u)">Desactivar</button>

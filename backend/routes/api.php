@@ -32,6 +32,7 @@ Route::get('/health', function () {
 });
 
 Route::get('/seguridad/captcha', [AuthController::class, 'generarCaptcha'])->middleware('throttle:60,1');
+Route::post('/seguridad/registrar-evento', [AuthController::class, 'registrarEventoSeguridadCliente'])->middleware('throttle:30,1');
 Route::post('/seguridad/desbloquear-cuenta', [AuthController::class, 'desbloquearRestablecerCuenta'])->middleware('throttle:auth-register');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
 Route::post('/login-cliente', [AuthController::class, 'loginCliente'])->middleware('throttle:auth-login');
@@ -118,6 +119,7 @@ Route::middleware(['auth:sanctum', 'activo', 'throttle:api'])->group(function ()
         Route::delete('/productos/{producto}', [ProductoController::class, 'destroy']);
 
         Route::apiResource('usuarios', UsuarioController::class);
+        Route::get('/auditoria/seguridad', [AuditoriaController::class, 'seguridad']);
         Route::get('/auditoria', [AuditoriaController::class, 'index']);
         Route::get('/reportes/resumen', [ReporteController::class, 'resumenEjecutivo']);
     });

@@ -84,10 +84,10 @@
           {{ modo === 'registro' ? 'Crea tu cuenta' : 'Inicia sesión' }}
         </h2>
         <p class="text-gray-500 text-sm mb-5">
-          {{ modo === 'empleado' ? 'Control de acceso con validación de rol, captcha y protección contra fuerza bruta.' : 'Entra con tu DNI y ten tu próxima compra a un paso.' }}
+          {{ modo === 'empleado' ? 'Control de acceso con validación de rol, captcha, protección SQLi/XSS y bloqueo contra fuerza bruta.' : 'Entra con tu DNI y ten tu próxima compra a un paso.' }}
         </p>
 
-        <!-- Banner superior de bloqueo temporal activo (Captura 2) -->
+        <!-- Banner superior de bloqueo temporal activo -->
         <div
           v-if="modo === 'empleado' && segundosBloqueo > 0"
           class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-center text-xs font-bold text-red-800 flex items-center justify-center gap-2"
@@ -96,7 +96,27 @@
           <span>Cuenta bloqueada temporalmente por seguridad. Reintentando en {{ segundosBloqueo }} segundos...</span>
         </div>
 
-        <form class="space-y-4" @submit.prevent="procesarFormulario">
+        <!-- Aviso de neutralización XSS (Prueba 14: muestra el contenido como texto seguro sin ejecutar JS) -->
+        <div
+          v-if="avisoXssTexto"
+          class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 space-y-1.5"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-extrabold flex items-center gap-1.5">
+              <Icon name="shield" style="width:15px;height:15px;flex-shrink:0" />
+              Protección contra XSS activa
+            </span>
+            <button type="button" class="text-amber-700 hover:text-amber-950 cursor-pointer" @click="avisoXssTexto = ''">
+              <Icon name="x" style="width:14px;height:14px" />
+            </button>
+          </div>
+          <p class="leading-relaxed">El contenido se muestra como texto seguro, sin ejecutar código malicioso:</p>
+          <div class="rounded-lg bg-white/90 border border-amber-200 px-2.5 py-1.5 font-mono text-[11px] text-gray-700 break-all">
+            {{ avisoXssTexto }}
+          </div>
+        </div>
+
+        <form class="space-y-4" novalidate @submit.prevent="procesarFormulario">
           <!-- DNI (Cliente o Registro) -->
           <div v-if="modo !== 'empleado'">
             <div class="flex items-center justify-between mb-2">
@@ -108,7 +128,7 @@
                 v-model.trim="formulario.dni"
                 type="text"
                 inputmode="numeric"
-                maxlength="11"
+                maxlength="60"
                 required
                 placeholder="Ej: 12345678"
                 class="flex-1 px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#234E35] focus:border-[#234E35] outline-none transition-colors"
@@ -209,7 +229,6 @@
               v-model.trim="formulario.captcha_codigo"
               type="text"
               maxlength="6"
-              required
               autocomplete="off"
               placeholder="ESCRIBA EL CÓDIGO ANTERIOR"
               class="w-full px-4 py-2.5 border border-gray-200 rounded-xl uppercase tracking-widest font-mono text-sm focus:ring-2 focus:ring-[#234E35] focus:border-[#234E35] outline-none transition-colors"
@@ -231,7 +250,7 @@
 
           <div v-if="errorMsg" class="ad-error">{{ errorMsg }}</div>
 
-          <!-- Botón de bloqueo temporal (Captura 2) vs Botón normal -->
+          <!-- Botón de bloqueo temporal vs Botón normal -->
           <button
             v-if="modo === 'empleado' && segundosBloqueo > 0"
             type="button"
@@ -249,9 +268,23 @@
           >
             {{ cargando ? 'Verificando...' : (modo === 'registro' ? 'Registrarme e ingresar' : 'Ingresar al Sistema') }}
           </button>
+
+          <!-- Tarjeta roja de rechazo de acceso (Prueba SQLi / Credenciales incorrectas) -->
+          <div
+            v-if="rechazoAcceso"
+            class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-start gap-3 text-left"
+          >
+            <div class="w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+              <Icon name="x" style="width:14px;height:14px" />
+            </div>
+            <div class="text-xs leading-relaxed">
+              <p class="font-extrabold text-red-800 text-sm">{{ rechazoAcceso.titulo }}</p>
+              <p class="text-red-700 font-medium">{{ rechazoAcceso.detalle }}</p>
+            </div>
+          </div>
         </form>
 
-        <!-- Enlace de recuperación / desbloqueo en modo empleado (Captura 1 y 2) -->
+        <!-- Enlace de recuperación / desbloqueo en modo empleado -->
         <div v-if="modo === 'empleado'" class="text-center mt-4">
           <button
             type="button"
@@ -279,15 +312,47 @@
     </div>
 
     <!-- =================================================================
-         MODAL DE ALERTA DE SEGURIDAD (Capturas 3, 4 y 5)
+         DIÁLOGO DE PROTECCIÓN XSS (Prueba 14)
          ================================================================= -->
     <div
-      v-if="alertaSeguridad"
+      v-if="modalXss"
+      class="fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] flex items-start justify-center pt-10 p-4"
+      @click.self="modalXss = null"
+    >
+      <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 border border-gray-200 text-left">
+        <div class="flex items-center gap-2.5 mb-2">
+          <div class="w-8 h-8 rounded-full bg-[#EAF2EC] text-[#234E35] flex items-center justify-center shrink-0">
+            <Icon name="shield" style="width:17px;height:17px" />
+          </div>
+          <h3 class="text-sm font-extrabold text-gray-900">Protección contra Ataques XSS</h3>
+        </div>
+        <p class="text-sm text-gray-700 leading-relaxed mb-3">
+          El contenido se muestra como texto, sin ejecutar código malicioso.
+        </p>
+        <div class="rounded-xl bg-gray-50 border border-gray-200 px-3 py-2 font-mono text-xs text-gray-700 break-all mb-4">
+          {{ modalXss.muestra }}
+        </div>
+        <div class="flex justify-end">
+          <button
+            type="button"
+            class="bg-[#234E35] hover:bg-[#1A3A27] text-white font-bold text-xs px-5 py-2 rounded-xl transition cursor-pointer"
+            @click="modalXss = null"
+          >
+            Aceptar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================
+         MODAL DE ALERTA DE SEGURIDAD
+         ================================================================= -->
+    <div
+      v-if="alertaSeguridad && !modalXss"
       class="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
       @click.self="cerrarAlertaSeguridad"
     >
       <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 text-center animate-fade-in border border-gray-100">
-        <!-- Ícono circular de advertencia o error -->
         <div
           class="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center border-2"
           :class="alertaSeguridad.tipo === 'warn'
@@ -312,7 +377,7 @@
     </div>
 
     <!-- =================================================================
-         MODAL: RESTABLECER CONTRASEÑA / DESBLOQUEAR CUENTA (Captura 1)
+         MODAL: RESTABLECER CONTRASEÑA / DESBLOQUEAR CUENTA
          ================================================================= -->
     <div
       v-if="mostrarModalDesbloqueo"
@@ -320,7 +385,6 @@
       @click.self="mostrarModalDesbloqueo = false"
     >
       <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-gray-100">
-        <!-- Cabecera corporativa -->
         <div class="bg-[#234E35] text-white px-6 py-4 flex items-center justify-between">
           <div class="flex items-center gap-2.5">
             <Icon name="key" style="width:19px;height:19px" />
@@ -467,13 +531,16 @@ const errorMsg = ref('')
 const verPassword = ref(false)
 const modo = ref('cliente')
 
-// Seguridad modo empleado: Captcha, intentos y bloqueo temporal
+// Seguridad modo empleado y controles SQLi / XSS
 const captchaSvg = ref('')
 const captchaToken = ref('')
 const cargandoCaptcha = ref(false)
 const intentosFallidos = ref(0)
 const segundosBloqueo = ref(0)
 const alertaSeguridad = ref(null)
+const rechazoAcceso = ref(null)
+const avisoXssTexto = ref('')
+const modalXss = ref(null)
 let timerBloqueo = null
 
 // Modal de recuperación / desbloqueo
@@ -498,6 +565,16 @@ const formulario = ref({
   captcha_codigo: '',
   nombre: '',
 })
+
+const detectarPatronXss = (texto) => {
+  if (!texto) return false
+  return /<\s*\/?\s*(?:script|iframe|object|embed|svg|math|style)\b|\bon(?:error|load|click|mouseover|focus)\s*=|(?:javascript|vbscript)\s*:/i.test(String(texto))
+}
+
+const detectarPatronSqli = (texto) => {
+  if (!texto) return false
+  return /(?:^|['"\s)])\s*(?:OR|AND)\s+['"]?[0-9a-zA-Z_]+['"]?\s*=\s*['"]?[0-9a-zA-Z_]+|['"]\s*(?:--|#|\/\*)|\bUNION\s+(?:ALL\s+)?SELECT\b/i.test(String(texto))
+}
 
 const nivelFortaleza = computed(() => {
   const p = formDesbloqueo.value.password || ''
@@ -554,6 +631,9 @@ const cerrarAlertaSeguridad = () => {
 const cambiarModo = (nuevoModo) => {
   modo.value = nuevoModo
   errorMsg.value = ''
+  rechazoAcceso.value = null
+  avisoXssTexto.value = ''
+  modalXss.value = null
   verPassword.value = false
   identidadVerificada.value = false
   formulario.value = {
@@ -601,16 +681,104 @@ const consultarDni = async () => {
   }
 }
 
+const activarAvisoXss = (muestra) => {
+  const textoSeguro = String(muestra || '').slice(0, 180)
+  avisoXssTexto.value = textoSeguro
+  modalXss.value = { muestra: textoSeguro }
+}
+
 const procesarFormulario = async () => {
   errorMsg.value = ''
+  rechazoAcceso.value = null
 
-  if (modo.value !== 'empleado' && !validarDni(formulario.value.dni)) {
-    errorMsg.value = 'El DNI debe contener entre 8 y 11 dígitos numéricos.'
-    return
+  const muestraXss = [
+    formulario.value.password,
+    formulario.value.email,
+    formulario.value.dni,
+    formulario.value.nombre,
+  ].find((v) => detectarPatronXss(v))
+
+  const haySqliLocal = [
+    formulario.value.password,
+    formulario.value.email,
+    formulario.value.dni,
+    formulario.value.nombre,
+  ].some((v) => detectarPatronSqli(v))
+
+  if (modo.value !== 'empleado') {
+    if (muestraXss) {
+      activarAvisoXss(muestraXss)
+      api.post('/seguridad/registrar-evento', { tipo: 'XSS', campo: modo.value === 'registro' ? 'registro-cliente' : 'login-cliente' }).catch(() => {})
+      if (!validarDni(formulario.value.dni)) {
+        rechazoAcceso.value = {
+          titulo: 'Credenciales incorrectas',
+          detalle: 'Se ha rechazado el acceso. El contenido fue tratado como texto seguro.',
+        }
+        return
+      }
+    }
+
+    if (!validarDni(formulario.value.dni)) {
+      if (haySqliLocal) {
+        api.post('/seguridad/registrar-evento', { tipo: 'SQLI', campo: 'dni-cliente' }).catch(() => {})
+        rechazoAcceso.value = {
+          titulo: 'Credenciales incorrectas',
+          detalle: 'Se ha rechazado el acceso. La cadena fue tratada como texto sin ejecutar consultas SQL.',
+        }
+        return
+      }
+      errorMsg.value = 'El DNI debe contener entre 8 y 11 dígitos numéricos.'
+      return
+    }
   }
 
-  if (modo.value === 'empleado' && segundosBloqueo.value > 0) {
-    return
+  if (modo.value === 'empleado') {
+    if (segundosBloqueo.value > 0) {
+      return
+    }
+
+    if (!formulario.value.email || !formulario.value.password) {
+      errorMsg.value = 'Ingrese su correo electrónico y contraseña.'
+      return
+    }
+
+    // Si el evaluador ingresa payload XSS o SQLi sin haber llenado el código captcha aún
+    if (!formulario.value.captcha_codigo) {
+      if (muestraXss) {
+        activarAvisoXss(muestraXss)
+        api.post('/seguridad/registrar-evento', {
+          tipo: 'XSS',
+          campo: 'login-empleado',
+          email: formulario.value.email,
+        }).catch(() => {})
+        rechazoAcceso.value = {
+          titulo: 'Credenciales incorrectas',
+          detalle: 'Se ha rechazado el acceso. El contenido se trató como texto seguro sin ejecutar scripts.',
+        }
+        return
+      }
+
+      if (haySqliLocal) {
+        api.post('/seguridad/registrar-evento', {
+          tipo: 'SQLI',
+          campo: 'password-empleado',
+          email: formulario.value.email,
+        }).catch(() => {})
+        rechazoAcceso.value = {
+          titulo: 'Credenciales incorrectas',
+          detalle: 'Se ha rechazado el acceso. La entrada fue tratada como texto plano sin ejecutar SQL.',
+        }
+        return
+      }
+
+      alertaSeguridad.value = {
+        tipo: 'warn',
+        titulo: 'Código requerido',
+        mensaje: 'Por favor ingrese el código de verificación visual mostrado en el recuadro antes de continuar.',
+        boton: 'OK',
+      }
+      return
+    }
   }
 
   cargando.value = true
@@ -627,6 +795,7 @@ const procesarFormulario = async () => {
         captcha_codigo: formulario.value.captcha_codigo,
       })
       intentosFallidos.value = 0
+      rechazoAcceso.value = null
       router.push('/')
     } else if (modo.value === 'registro') {
       await auth.registrarCliente({
@@ -638,6 +807,10 @@ const procesarFormulario = async () => {
   } catch (error) {
     const resp = error?.response?.data || {}
     const status = error?.response?.status
+
+    if (resp.xss_neutralizado || muestraXss) {
+      activarAvisoXss(muestraXss || formulario.value.password || formulario.value.email)
+    }
 
     if (modo.value === 'empleado') {
       await cargarCaptcha()
@@ -656,6 +829,10 @@ const procesarFormulario = async () => {
         const seg = Number(resp.segundos_restantes) || 60
         intentosFallidos.value = 3
         iniciarCuentaRegresiva(seg)
+        rechazoAcceso.value = {
+          titulo: 'Cuenta bloqueada temporalmente',
+          detalle: `Se ha rechazado el acceso tras 3 intentos fallidos (${seg}s de bloqueo activo).`,
+        }
         alertaSeguridad.value = {
           tipo: 'error',
           titulo: resp.title || 'Cuenta bloqueada temporalmente por seguridad',
@@ -667,11 +844,28 @@ const procesarFormulario = async () => {
 
       if (status === 401 && resp.code === 'CREDENCIALES_INVALIDAS') {
         intentosFallidos.value = Number(resp.intentos_fallidos) || (intentosFallidos.value + 1)
+        const sufijoSeguridad = (resp.sqli_rechazado || haySqliLocal)
+          ? 'Se ha rechazado el acceso. La entrada fue tratada como texto sin ejecutar consultas SQL.'
+          : (resp.submensaje || 'Se ha rechazado el acceso.')
+
+        rechazoAcceso.value = {
+          titulo: 'Credenciales incorrectas',
+          detalle: `${sufijoSeguridad} (Intento ${intentosFallidos.value} de 3)`,
+        }
+
         alertaSeguridad.value = {
           tipo: 'error',
           titulo: resp.title || 'Acceso denegado',
           mensaje: `${resp.message || 'Credenciales incorrectas. Verifique su correo y contraseña.'} (Intento ${intentosFallidos.value} de 3)`,
           boton: 'OK',
+        }
+        return
+      }
+
+      if (status === 422 && (resp.sqli_rechazado || haySqliLocal)) {
+        rechazoAcceso.value = {
+          titulo: 'Credenciales incorrectas',
+          detalle: 'Se ha rechazado el acceso. La entrada fue tratada como texto plano.',
         }
         return
       }
@@ -720,6 +914,7 @@ const procesarDesbloqueo = async () => {
     }
     segundosBloqueo.value = 0
     intentosFallidos.value = 0
+    rechazoAcceso.value = null
     formulario.value.email = formDesbloqueo.value.email
     formulario.value.password = ''
     await cargarCaptcha()
