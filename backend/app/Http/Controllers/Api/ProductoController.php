@@ -131,6 +131,7 @@ class ProductoController extends Controller
             'codigo_barras' => 'nullable|string|max:50|unique:productos,codigo_barras',
             'nombre' => 'required|string|max:150',
             'descripcion' => 'nullable|string|max:255',
+            'imagen_url' => 'nullable|url|max:500',
             'precio' => 'required|numeric|min:0',
             'stock' => 'required|integer|min:0',
             'stock_minimo' => 'required|integer|min:0',
@@ -195,6 +196,7 @@ class ProductoController extends Controller
             ],
             'nombre' => 'sometimes|required|string|max:150',
             'descripcion' => 'nullable|string|max:255',
+            'imagen_url' => 'nullable|url|max:500',
             'precio' => 'sometimes|required|numeric|min:0',
             'stock' => 'sometimes|required|integer|min:0',
             'stock_minimo' => 'sometimes|required|integer|min:0',
@@ -454,7 +456,7 @@ class ProductoController extends Controller
 
     private function normalizarCamposOpcionales(array $input): array
     {
-        foreach (['codigo_barras', 'descripcion', 'fecha_vencimiento'] as $campo) {
+        foreach (['codigo_barras', 'descripcion', 'imagen_url', 'fecha_vencimiento'] as $campo) {
             if (array_key_exists($campo, $input) && trim((string) $input[$campo]) === '') {
                 $input[$campo] = null;
             }

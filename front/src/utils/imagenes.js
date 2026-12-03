@@ -1,38 +1,44 @@
-// Mapeo curado de imágenes reales por producto y categoría para el minimarket.
+// Mapeo de respaldo con imágenes oficiales de productos reales de supermercado peruano (Plaza Vea CDN).
 const IMAGENES_POR_PALABRA = [
-  { palabras: ['arroz', 'lenteja', 'menestra'], url: 'https://images.unsplash.com/photo-1536304993881-ff6e9eefa2a6?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['aceite', 'oliva'], url: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['azucar', 'azúcar', 'sal '], url: 'https://images.unsplash.com/photo-1581441363689-1f3c3c414635?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['fideo', 'tallarin', 'tallarín', 'pasta'], url: 'https://images.unsplash.com/photo-1551462147-ff29053bfc14?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['atun', 'atún', 'conserva', 'filete'], url: 'https://images.unsplash.com/photo-1534483509719-3feaee7c30da?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['inca', 'coca', 'pepsi', 'gaseosa', 'kola'], url: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['agua', 'san mateo'], url: 'https://images.unsplash.com/photo-1523362628745-0c100150b504?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['frugos', 'cifrut', 'jugo', 'nectar', 'néctar'], url: 'https://images.unsplash.com/photo-1600271886742-f049cd451bba?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['leche', 'gloria azul'], url: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['yogurt', 'yogur'], url: 'https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['queso', 'edam'], url: 'https://images.unsplash.com/photo-1486297678162-eb2a19b0a32d?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['mantequilla', 'margarina'], url: 'https://images.unsplash.com/photo-1589985270826-4b7bb135bc9d?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['huevo', 'huevos'], url: 'https://images.unsplash.com/photo-1582722872445-44dc5f7e3c8f?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['papas', 'lays', 'chizito', 'snack'], url: 'https://images.unsplash.com/photo-1566478989037-eec170784d0b?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['galleta', 'oreo'], url: 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['chocolate', 'sublime'], url: 'https://images.unsplash.com/photo-1549007994-cb92caebd54b?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['pan', 'bimbo', 'molde'], url: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['cafe', 'café', 'altomayo'], url: 'https://images.unsplash.com/photo-1559056199-641a0ac8b55e?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['avena', 'quaker'], url: 'https://images.unsplash.com/photo-1517673400267-0251440c45dc?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['mermelada', 'fresa'], url: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['lejia', 'lejía', 'clorox', 'detergente', 'ayudin', 'ayudín', 'lavavajilla'], url: 'https://images.unsplash.com/photo-1585421514738-01798e348b17?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['papel', 'higienico', 'higiénico'], url: 'https://images.unsplash.com/photo-1584556812952-905ffd0c611a?auto=format&fit=crop&w=400&q=80' },
-  { palabras: ['jabon', 'jabón', 'shampoo', 'pasta dental', 'colgate'], url: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=400&q=80' },
+  { palabras: ['faraon', 'faraón'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/34333994-184-184/20147595.jpg?v=639195504398970000' },
+  { palabras: ['arroz', 'costeno', 'costeño'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/34976130-184-184/20466651.jpg?v=639234384120530000' },
+  { palabras: ['aceite', 'primor'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/36303076-184-184/20281564.jpg?v=639289678681630000' },
+  { palabras: ['fideo', 'spaghetti', 'linguini', 'vittorio', 'tallarin'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/35462680-184-184/20277768.jpg?v=639207697520670000' },
+  { palabras: ['azucar', 'azúcar', 'dulfina', 'endulzante', 'lakanto'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/26947514-184-184/20085254.jpg?v=638236224405030000' },
+  { palabras: ['atun', 'atún', 'florida', 'filete'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/36124232-184-184/20711320.jpg?v=639271571945730000' },
+  { palabras: ['durazno', 'almibar', 'almíbar', 'conserva'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/36400170-184-184/965773.jpg?v=639293137607330000' },
+  { palabras: ['aceituna'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/412974-184-184/911666.jpg?v=637365792973800000' },
+  { palabras: ['oreo', 'galleta'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/34815039-184-184/20020065.jpg?v=639161190510000000' },
+  { palabras: ['pastelito', 'marinela', 'pinguino', 'pingüino'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/34677975-184-184/20567252.jpg?v=639147407063100000' },
+  { palabras: ['pecana', 'frutos secos', 'arandano', 'arándano', 'granuts'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/2273455-184-184/20160317.jpg?v=639311373009630000' },
+  { palabras: ['leche', 'ideal', 'mezcla lactea'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/35081489-184-184/20282485.jpg?v=639177602476630000' },
+  { palabras: ['yogurt', 'yogur', 'battimix', 'laive'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/36583712-184-184/20652317.jpg?v=639286515915200000' },
+  { palabras: ['mantequilla', 'margarina'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/16382367-184-184/20280659.jpg?v=639135122404870000' },
+  { palabras: ['huevo', 'huevos', 'calera'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/35462966-184-184/20138032.jpg?v=639207698534400000' },
+  { palabras: ['inca kola'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/36302852-184-184/20136609.jpg?v=639264188072770000' },
+  { palabras: ['coca cola', 'coca-cola', 'gaseosa', 'schweppes'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/36302844-184-184/20136607.jpg?v=639264188033830000' },
+  { palabras: ['powerade', 'rehidratante'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/27527035-184-184/20358275.jpg?v=638308178732300000' },
+  { palabras: ['agua', 'san mateo', 'san luis', 'cielo'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/36302740-184-184/20063486.jpg?v=639264187618330000' },
+  { palabras: ['cafe', 'café', 'altomayo'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/34448378-184-184/20631235.jpg?v=639141130815070000' },
+  { palabras: ['avena', 'quaker', 'cereal'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/34359769-184-184/20251263.jpg?v=639125043115100000' },
+  { palabras: ['paneton', 'panetón', 'pan'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/36154682-162-162/144726.jpg?v=639250971333700000' },
+  { palabras: ['detergente', 'ariel', 'ace ', 'downy', 'suavizante'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/36771020-184-184/20128351.jpg?v=639295831190300000' },
+  { palabras: ['lejia', 'lejía', 'sapolio', 'clorox', 'ambientador', 'glade', 'paño'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/36727082-184-184/20716409.jpg?v=639293246814700000' },
+  { palabras: ['papel', 'higienico', 'higiénico', 'boreal'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/36871950-184-184/20715438.jpg?v=639307164604370000' },
+  { palabras: ['shampoo', 'acondicionador', 'herbal', 'gel'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/36148440-184-184/20567144.jpg?v=639250230717000000' },
+  { palabras: ['pasta dental', 'oral-b', 'colgate'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/34333004-184-184/20126708.jpg?v=639124915414170000' },
+  { palabras: ['toallas', 'nosotras', 'protectores'], url: 'https://plazavea.vteximg.com.br/arquivos/ids/35462999-184-184/20087552.jpg?v=639207698664570000' },
 ]
 
 const IMAGENES_POR_CATEGORIA = {
-  abarrotes: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=400&q=80',
-  bebidas: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=400&q=80',
-  lacteos: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=400&q=80',
-  limpieza: 'https://images.unsplash.com/photo-1585421514738-01798e348b17?auto=format&fit=crop&w=400&q=80',
-  snacks: 'https://images.unsplash.com/photo-1566478989037-eec170784d0b?auto=format&fit=crop&w=400&q=80',
-  cuidado: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=400&q=80',
-  panaderia: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=400&q=80',
+  abarrotes: 'https://plazavea.vteximg.com.br/arquivos/ids/34976130-184-184/20466651.jpg?v=639234384120530000',
+  conservas: 'https://plazavea.vteximg.com.br/arquivos/ids/36124232-184-184/20711320.jpg?v=639271571945730000',
+  bebidas: 'https://plazavea.vteximg.com.br/arquivos/ids/36302852-184-184/20136609.jpg?v=639264188072770000',
+  lacteos: 'https://plazavea.vteximg.com.br/arquivos/ids/35081489-184-184/20282485.jpg?v=639177602476630000',
+  limpieza: 'https://plazavea.vteximg.com.br/arquivos/ids/36771020-184-184/20128351.jpg?v=639295831190300000',
+  snacks: 'https://plazavea.vteximg.com.br/arquivos/ids/34815039-184-184/20020065.jpg?v=639161190510000000',
+  cuidado: 'https://plazavea.vteximg.com.br/arquivos/ids/34333004-184-184/20126708.jpg?v=639124915414170000',
+  panaderia: 'https://plazavea.vteximg.com.br/arquivos/ids/34359769-184-184/20251263.jpg?v=639125043115100000',
 }
 
 export const IMAGEN_RESPALDO_SVG =
@@ -53,20 +59,24 @@ function normalizar(texto) {
 }
 
 export function obtenerImagenProducto(producto) {
+  if (producto?.imagen_url) return producto.imagen_url
   if (producto?.imagen) return producto.imagen
+
   const nombre = normalizar(producto?.nombre)
   for (const regla of IMAGENES_POR_PALABRA) {
     if (regla.palabras.some((p) => nombre.includes(normalizar(p)))) {
       return regla.url
     }
   }
+
   const cat = normalizar(producto?.categoria?.nombre || producto?.categoria)
+  if (cat.includes('conserv')) return IMAGENES_POR_CATEGORIA.conservas
   if (cat.includes('bebid')) return IMAGENES_POR_CATEGORIA.bebidas
-  if (cat.includes('lact')) return IMAGENES_POR_CATEGORIA.lacteos
+  if (cat.includes('lact') || cat.includes('huev')) return IMAGENES_POR_CATEGORIA.lacteos
   if (cat.includes('limp')) return IMAGENES_POR_CATEGORIA.limpieza
-  if (cat.includes('snack')) return IMAGENES_POR_CATEGORIA.snacks
+  if (cat.includes('snack') || cat.includes('gallet')) return IMAGENES_POR_CATEGORIA.snacks
   if (cat.includes('cuid')) return IMAGENES_POR_CATEGORIA.cuidado
-  if (cat.includes('pan')) return IMAGENES_POR_CATEGORIA.panaderia
+  if (cat.includes('pan') || cat.includes('desayun')) return IMAGENES_POR_CATEGORIA.panaderia
   return IMAGENES_POR_CATEGORIA.abarrotes
 }
 

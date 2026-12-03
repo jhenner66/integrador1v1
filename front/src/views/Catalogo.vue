@@ -153,12 +153,12 @@
               Últimas {{ prod.stock }} un.
             </div>
 
-            <div class="bg-[#F9FBF9] h-40 rounded-2xl mb-4 p-4 flex items-center justify-center relative overflow-hidden group-hover:bg-[#F1F6F0] transition">
-              <img :src="prod.imagen" :alt="prod.nombre" loading="lazy" decoding="async" class="h-full w-full object-cover rounded-xl" :class="{ 'opacity-40': prod.stock <= 0 }" @error="manejarErrorImagen">
+            <div class="bg-white h-44 rounded-2xl mb-4 p-3 flex items-center justify-center relative overflow-hidden border border-gray-100 group-hover:border-[#D2E4D5] transition">
+              <img :src="prod.imagen" :alt="prod.nombre" referrerpolicy="no-referrer" loading="lazy" decoding="async" class="h-full w-full object-contain group-hover:scale-105 transition-transform duration-200" :class="{ 'opacity-40': prod.stock <= 0 }" @error="manejarErrorImagen">
             </div>
 
-            <div class="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">{{ prod.categoria }}</div>
-            <h4 class="font-extrabold text-base leading-tight mb-1 text-[#234E35]">{{ prod.nombre }}</h4>
+            <div class="text-[10px] font-bold text-[#3A704F] uppercase tracking-wider mb-1">{{ prod.categoria }}</div>
+            <h4 class="font-extrabold text-sm sm:text-base leading-snug mb-1 text-[#234E35] line-clamp-2">{{ prod.nombre }}</h4>
             <p class="text-xs text-gray-400 font-medium mb-4">{{ prod.presentacion }}</p>
 
             <div class="flex items-center justify-between mt-auto">
@@ -225,8 +225,8 @@
 
             <div class="space-y-6">
               <div v-for="item in carrito" :key="item.id" class="flex items-center flex-wrap gap-4 border-b border-gray-50 pb-6 last:border-0 last:pb-0">
-                <div class="w-16 h-16 bg-[#F9FBF9] rounded-2xl p-2 flex-shrink-0">
-                  <img :src="item.imagen" :alt="item.nombre" class="w-full h-full object-contain mix-blend-multiply">
+                <div class="w-16 h-16 bg-white border border-gray-100 rounded-2xl p-2 flex-shrink-0">
+                  <img :src="item.imagen" :alt="item.nombre" referrerpolicy="no-referrer" class="w-full h-full object-contain" @error="manejarErrorImagen">
                 </div>
                 <div class="flex-1 min-w-[160px]">
                   <h4 class="font-extrabold text-base">{{ item.nombre }}</h4>
@@ -522,7 +522,7 @@
 
               <div class="space-y-4 mb-6 border-b border-gray-100 pb-6 max-h-60 overflow-y-auto">
                 <div v-for="item in carrito" :key="item.id" class="flex items-center gap-3 text-sm">
-                  <img :src="item.imagen" :alt="item.nombre" class="w-10 h-10 object-contain mix-blend-multiply bg-gray-50 rounded-lg p-1">
+                  <img :src="item.imagen" :alt="item.nombre" referrerpolicy="no-referrer" class="w-10 h-10 object-contain bg-white border border-gray-100 rounded-lg p-1" @error="manejarErrorImagen">
                   <div class="flex-1 leading-tight">
                     <div class="font-bold">{{ item.nombre }}</div>
                     <div class="text-xs text-gray-400">{{ item.cantidad }} × S/ {{ formatoPrecio(item.precio) }}</div>
@@ -612,8 +612,8 @@
 
             <div class="space-y-4 mb-8">
               <div v-for="item in compraConfirmada.items" :key="item.id" class="flex items-center gap-4 bg-white p-3 rounded-2xl border border-gray-100">
-                <div class="w-14 h-14 bg-[#F9FBF9] rounded-xl p-2 flex-shrink-0">
-                  <img :src="item.imagen" :alt="item.nombre" class="w-full h-full object-contain mix-blend-multiply">
+                <div class="w-14 h-14 bg-white border border-gray-100 rounded-xl p-2 flex-shrink-0">
+                  <img :src="item.imagen" :alt="item.nombre" referrerpolicy="no-referrer" class="w-full h-full object-contain" @error="manejarErrorImagen">
                 </div>
                 <div class="flex-1">
                   <h4 class="font-extrabold text-sm">{{ item.nombre }}</h4>
@@ -791,7 +791,7 @@ const cargarProductos = async () => {
       categoria: typeof p.categoria === 'object' ? (p.categoria?.nombre || 'Abarrotes') : (p.categoria || 'Abarrotes'),
       precio: Number(p.precio ?? 0),
       stock: Number(p.stock ?? 0),
-      imagen: obtenerImagenProducto(p),
+      imagen: p.imagen_url || obtenerImagenProducto(p),
     }))
 
     const cats = [...new Set(productos.value.map(p => p.categoria))]

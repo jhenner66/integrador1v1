@@ -14,6 +14,9 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->call(MinimarketMassSeeder::class);
+        $this->call([
+            MinimarketMassSeeder::class,
+            CatalogoRealSeeder::class,
+        ]);
     }
 }

@@ -95,8 +95,21 @@
                 <div v-if="p.codigo_barras" style="font-size: 10.5px">{{ p.codigo_barras }}</div>
               </td>
               <td>
-                <div class="ad-strong">{{ p.nombre }}</div>
-                <div v-if="!p.activo" class="ad-badge neutral" style="margin-top: 3px">Dado de baja</div>
+                <div class="flex items-center gap-3">
+                  <img
+                    :src="obtenerImagenProducto(p)"
+                    :alt="p.nombre"
+                    referrerpolicy="no-referrer"
+                    loading="lazy"
+                    style="width:38px;height:38px;object-fit:contain;background:#fff;border:1px solid var(--ad-border);border-radius:8px;padding:3px;flex:none"
+                    @error="manejarErrorImagen"
+                  />
+                  <div>
+                    <div class="ad-strong">{{ p.nombre }}</div>
+                    <div v-if="p.descripcion" class="ad-muted" style="font-size: 11px">{{ p.descripcion }}</div>
+                    <div v-if="!p.activo" class="ad-badge neutral" style="margin-top: 3px">Dado de baja</div>
+                  </div>
+                </div>
               </td>
               <td>{{ obtenerNombreCategoria(p.id_categoria) }}</td>
               <td class="num ad-strong">S/ {{ formatear(p.precio) }}</td>
@@ -259,6 +272,20 @@
             <label class="ad-label">Descripción / Presentación</label>
             <input v-model.trim="productoEditando.descripcion" type="text" class="ad-input" maxlength="255" placeholder="Ej: Bolsa 1 kg, Botella 500 ml…" />
           </div>
+          <div>
+            <label class="ad-label">URL de imagen del producto (opcional)</label>
+            <div class="flex items-center gap-2.5">
+              <input v-model.trim="productoEditando.imagen_url" type="url" class="ad-input" style="flex:1" maxlength="500" placeholder="https://..." />
+              <img
+                v-if="productoEditando.imagen_url || productoEditando.nombre"
+                :src="obtenerImagenProducto(productoEditando)"
+                alt="Vista previa"
+                referrerpolicy="no-referrer"
+                style="width:40px;height:40px;object-fit:contain;background:#fff;border:1px solid var(--ad-border);border-radius:8px;padding:3px;flex:none"
+                @error="manejarErrorImagen"
+              />
+            </div>
+          </div>
           <div class="ad-grid2" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
             <div>
               <label class="ad-label">Precio (S/) *</label>
@@ -386,6 +413,7 @@ import { useAuthStore } from '../stores/auth'
 import { useAlertasStore } from '../stores/alertas'
 import { useToastStore } from '../stores/toast'
 import { formatearMoneda, formatearFecha, formatearFechaCorta, descargarBlob } from '../utils/format'
+import { obtenerImagenProducto, manejarErrorImagen } from '../utils/imagenes'
 import Icon from '../components/Icon.vue'
 
 const auth = useAuthStore()
@@ -547,6 +575,7 @@ function abrirModalNuevo() {
     codigo_barras: '',
     nombre: '',
     descripcion: '',
+    imagen_url: '',
     precio: 0,
     stock: 0,
     stock_minimo: 5,
@@ -561,6 +590,7 @@ function editarProducto(p) {
     ...p,
     codigo_barras: p.codigo_barras || '',
     descripcion: p.descripcion || '',
+    imagen_url: p.imagen_url || '',
     fecha_vencimiento: p.fecha_vencimiento ? String(p.fecha_vencimiento).slice(0, 10) : '',
   }
   errorModal.value = ''
@@ -577,6 +607,7 @@ async function guardarProducto() {
       codigo_barras: productoEditando.value.codigo_barras || null,
       nombre: productoEditando.value.nombre,
       descripcion: productoEditando.value.descripcion || null,
+      imagen_url: productoEditando.value.imagen_url || null,
       precio: Number(productoEditando.value.precio),
       stock: parseInt(productoEditando.value.stock, 10),
       stock_minimo: parseInt(productoEditando.value.stock_minimo, 10),

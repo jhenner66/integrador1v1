@@ -13,7 +13,7 @@ class Producto extends Model
     protected $primaryKey = 'id_producto';
 
     protected $fillable = [
-        'id_categoria', 'codigo', 'codigo_barras', 'nombre', 'descripcion',
+        'id_categoria', 'codigo', 'codigo_barras', 'nombre', 'descripcion', 'imagen_url',
         'precio', 'stock', 'stock_minimo', 'fecha_vencimiento', 'activo',
     ];
 
